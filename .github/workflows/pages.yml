@@ -32,7 +32,7 @@ jobs:
           import json, os, pathlib, re
           cfg = {
             "owner": "chat-blip",
-            "repo": "raiders-basketball",
+            "repo": "raiders-basketball-book",
             "path": "playbook.json",
             "token": os.environ.get("PLAYBOOK_TOKEN") or "",
             "pin": os.environ.get("PLAYBOOK_PIN") or "Raiders10",

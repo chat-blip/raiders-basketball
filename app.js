@@ -34,6 +34,7 @@
     toastTimer: null,
     samples: {},
     anim: null,
+    liveTimer: null,
   };
 
   function clone(o) {
@@ -165,7 +166,7 @@
       return;
     }
     const res = await cloud.push(state.book);
-    setSync(res && res.ok ? "Saved to the cloud" : "Saved on this computer — cloud save didn't go through");
+    setSync(res && res.ok ? "Live on every device" : "Saved on this computer — live save didn't go through");
   }
 
   function svgPoint(evt) {
@@ -1821,25 +1822,50 @@
     let openId = "";
     try { openId = sessionStorage.getItem(PLAY_KEY) || ""; } catch (e) {}
     state.playId = state.book.plays.some((p) => p.id === openId) ? openId : state.book.plays[0].id;
-    setSync(window.BBallCloud && window.BBallCloud.canPush() ? "Cloud save is on" : "Saved on this computer");
+    setSync(window.BBallCloud && window.BBallCloud.canPush() ? "Live" : "Saved on this computer");
     render();
-    const gen = state.undo.length + ":" + (state.book.exportedAt || 0);
+    await refreshLive();
+    startLive();
+  }
+
+  function applyRemote(remote) {
+    if (!remote || !Array.isArray(remote.plays) || !remote.plays.length) return false;
+    if (state.drawing || state.drag || state.anim) return false;
+    if ((remote.exportedAt || 0) <= (state.book.exportedAt || 0)) return false;
+    const openId = state.playId;
+    state.book = normalize(remote);
+    state.playId = state.book.plays.some((p) => p.id === openId) ? openId : state.book.plays[0].id;
+    state.undo = [];
+    state.redo = [];
+    try { localStorage.setItem(STORE, JSON.stringify(state.book)); } catch (e) {}
+    setSync("Opened the live book");
+    render();
+    return true;
+  }
+
+  async function refreshLive() {
+    const cloud = window.BBallCloud;
+    if (!cloud || state.drawing || state.drag || state.anim) return;
+    const before = state.undo.length + ":" + (state.book.exportedAt || 0);
     let remote = null;
-    try {
-      if (window.BBallCloud) remote = await window.BBallCloud.pull();
-    } catch (e) {}
+    try { remote = await cloud.pull(); } catch (e) {}
     const still = state.undo.length + ":" + (state.book.exportedAt || 0);
-    if (still !== gen) return;
-    if (!remote) return;
-    if ((remote.exportedAt || 0) > (state.book.exportedAt || 0)) {
-      state.book = normalize(remote);
-      state.playId = state.book.plays.some((p) => p.id === openId) ? openId : state.book.plays[0].id;
-      try { localStorage.setItem(STORE, JSON.stringify(state.book)); } catch (e) {}
-      setSync("Opened the cloud book");
-      render();
-    } else if (local && (local.exportedAt || 0) > (remote.exportedAt || 0) && window.BBallCloud && window.BBallCloud.canPush()) {
-      window.BBallCloud.push(state.book);
+    if (still !== before) return;
+    if (applyRemote(remote)) return;
+    const local = readLocal();
+    if (local && (local.exportedAt || 0) > ((remote && remote.exportedAt) || 0) && cloud.canPush()) {
+      cloud.push(state.book);
     }
+  }
+
+  function startLive() {
+    if (state.liveTimer) return;
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") refreshLive();
+    });
+    state.liveTimer = setInterval(() => {
+      if (document.visibilityState === "visible") refreshLive();
+    }, 12000);
   }
 
   function start() {
