@@ -212,9 +212,7 @@
   function followPrevious(p, drawing) {
     drawing.after = null;
     if (!drawing || (drawing.type !== "pass" && drawing.type !== "shot")) return;
-    const prev = drawing.type === "pass"
-      ? latestFrom(p, drawing.from, "dribble")
-      : latestFrom(p, drawing.from);
+    const prev = latestFrom(p, drawing.from);
     if (prev) drawing.after = prev.id;
   }
 
@@ -1035,7 +1033,7 @@
     const hints = {
       select: "Drag a player. Click a line, then drag a blue dot. The hollow dot adds a bend.",
       cut: "Click a player, click the path, then Enter.",
-      pass: "Click the passer. The line starts where the dribble ended. Click the catch, then Enter.",
+      pass: "Click the passer. The line starts where that player's last cut or dribble ended. Click the catch, then Enter.",
       dribble: "Click the ball handler, click the path, then Enter.",
       screen: "Click the screener, click each bend, then Enter. The last point is the screen.",
       shot: "Click the shooter. The line starts where that player’s last line ended, then click the shot.",
