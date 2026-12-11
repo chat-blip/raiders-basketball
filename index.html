@@ -148,13 +148,20 @@
     .touch-bar button { border: 1px solid #c9d3df; background: #fff; border-radius: 4px; padding: 4px 8px; font-size: 12px; font-weight: 700; }
     .tool-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 8px; }
     .tool-grid button { border: 1px solid #c9d3df; text-align: left; }
-    .legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; font-size: 11px; color: var(--muted); }
-    .legend i { display: inline-block; width: 18px; height: 0; border-top-width: 2px; border-top-style: solid; margin-right: 4px; vertical-align: middle; }
-    .legend .cut { border-color: #122033; }
-    .legend .pass { border-color: #c62828; border-top-style: dashed; }
-    .legend .dribble { border-color: #0b1f3a; }
-    .legend .screen { border-color: #1b7a45; border-top-width: 3px; }
-    .legend .shot { border-color: #d35400; border-top-style: dotted; }
+    .key {
+      margin: 0 12px 8px; padding: 8px 10px 10px;
+      background: #f4f7fb; border: 1px solid #d5dde7; border-radius: 6px;
+    }
+    .key ul {
+      list-style: none; margin: 0; padding: 0;
+      display: grid; grid-template-columns: 1fr 1fr; gap: 7px 14px;
+    }
+    .key li { display: flex; gap: 8px; align-items: center; font-size: 13px; line-height: 1.25; }
+    .key svg { flex: none; }
+    .key b { font-weight: 750; }
+    @media (max-width: 640px) {
+      .key ul { grid-template-columns: 1fr; }
+    }
     .check { display: flex; gap: 6px; align-items: center; font-size: 12px; margin-bottom: 6px; }
     .tools textarea { min-height: 72px; resize: vertical; }
     .keys { font-size: 11px; color: var(--muted); line-height: 1.45; }
@@ -184,13 +191,16 @@
       #syncChip { flex: 1 0 100%; max-width: none; }
       .layout { display: flex; flex-direction: column; }
       .col-resizer { display: none; }
-      .stage { order: 1; min-height: 78vh; }
-      .sheet { min-height: 70vh; margin: 8px 8px 0; }
-      #court { min-height: 58vh; }
-      .tools { order: 2; border-left: 0; border-top: 1px solid #d5dde7; }
+      .stage { order: 1; min-height: 0; }
+      .sheet { min-height: 0; margin: 8px 8px 0; }
+      #court { min-height: 46vh; }
       .sidebar {
-        order: 3; border-right: 0; border-top: 1px solid #d5dde7;
+        order: 2; border-right: 0; border-top: 1px solid #d5dde7;
         overflow: visible; display: block;
+        padding-bottom: 8px;
+      }
+      .tools {
+        order: 3; border-left: 0; border-top: 1px solid #d5dde7;
         padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
       }
       .play-list { max-height: 320px; overflow: auto; }
@@ -207,7 +217,7 @@
     .print-page .court-svg { width: 100%; height: 6.2in; }
     @media print {
       @page { size: letter landscape; margin: 0.4in; }
-      .top, .sidebar, .tools, .col-resizer, .hint, .touch-bar, #pinGate, #toast, #syncChip { display: none !important; }
+      .top, .sidebar, .tools, .col-resizer, .hint, .touch-bar, .key, #pinGate, #toast, #syncChip { display: none !important; }
       body { background: #fff; }
       .app { display: block; height: auto; }
       .layout { display: block; }
@@ -234,7 +244,7 @@
     <div class="layout">
       <aside class="sidebar">
         <div class="playbook-top">
-          <h2>Playbook <span id="playCount" class="play-count">0</span></h2>
+          <h2>Contents <span id="playCount" class="play-count">0</span></h2>
           <button type="button" id="btnFavOnly" class="fav-filter" aria-pressed="false">Favorites</button>
         </div>
         <div class="quick-bar" id="kindFilter">
@@ -298,6 +308,47 @@
               <g id="world"></g>
             </svg>
             <p id="printNote" hidden></p>
+            <section class="key" aria-label="Key">
+              <h2>Key</h2>
+              <ul>
+                <li>
+                  <svg viewBox="0 0 28 22" width="28" height="22" aria-hidden="true"><circle cx="14" cy="11" r="8" fill="#fff" stroke="#0b1f3a" stroke-width="1.7"/><text x="14" y="14.5" text-anchor="middle" font-size="11" font-weight="800" fill="#0b1f3a">1</text></svg>
+                  <span><b>1–5</b> Offense</span>
+                </li>
+                <li>
+                  <svg viewBox="0 0 28 22" width="28" height="22" aria-hidden="true"><path d="M6 4 L22 18 M22 4 L6 18" fill="none" stroke="#16355c" stroke-width="2.4" stroke-linecap="round"/></svg>
+                  <span><b>X</b> Defense</span>
+                </li>
+                <li>
+                  <svg viewBox="0 0 28 22" width="28" height="22" aria-hidden="true"><circle cx="14" cy="11" r="6" fill="#e07a1f" stroke="#8a3d00" stroke-width="1.2"/></svg>
+                  <span>Has the ball</span>
+                </li>
+                <li>
+                  <svg viewBox="0 0 44 22" width="44" height="22" aria-hidden="true"><path d="M3 11 H32" fill="none" stroke="#122033" stroke-width="2.2" stroke-linecap="round"/><polygon points="40,11 31,6 31,16" fill="#122033"/></svg>
+                  <span><b>Cut</b> Runs without the ball</span>
+                </li>
+                <li>
+                  <svg viewBox="0 0 44 22" width="44" height="22" aria-hidden="true"><path d="M3 11 H32" fill="none" stroke="#c62828" stroke-width="2.2" stroke-dasharray="5 4" stroke-linecap="round"/><polygon points="40,11 31,6 31,16" fill="#c62828"/></svg>
+                  <span><b>Pass</b></span>
+                </li>
+                <li>
+                  <svg viewBox="0 0 44 22" width="44" height="22" aria-hidden="true"><path d="M3 13 Q8 4 13 13 T23 13 T33 13" fill="none" stroke="#0b1f3a" stroke-width="2.1" stroke-linecap="round"/><polygon points="42,13 33,8 33,18" fill="#0b1f3a"/></svg>
+                  <span><b>Dribble</b> Wavy line</span>
+                </li>
+                <li>
+                  <svg viewBox="0 0 44 22" width="44" height="22" aria-hidden="true"><path d="M3 16 L24 8" fill="none" stroke="#1b7a45" stroke-width="2.4" stroke-linecap="round"/><path d="M18 3 L32 15" fill="none" stroke="#1b7a45" stroke-width="3.2" stroke-linecap="round"/></svg>
+                  <span><b>Screen</b> The bar is the screen</span>
+                </li>
+                <li>
+                  <svg viewBox="0 0 44 22" width="44" height="22" aria-hidden="true"><path d="M3 11 H30" fill="none" stroke="#d35400" stroke-width="2.2" stroke-dasharray="1.5 4" stroke-linecap="round"/><circle cx="36" cy="11" r="5" fill="#e07a1f" stroke="#8a3d00" stroke-width="1"/></svg>
+                  <span><b>Shot</b></span>
+                </li>
+                <li>
+                  <svg viewBox="0 0 28 22" width="28" height="22" aria-hidden="true"><circle cx="14" cy="11" r="8" fill="#0b1f3a"/><text x="14" y="14.5" text-anchor="middle" font-size="11" font-weight="800" fill="#fff">2</text></svg>
+                  <span><b>1, 2, 3</b> Teach in this order</span>
+                </li>
+              </ul>
+            </section>
             <div class="touch-bar">
               <button type="button" id="btnTouchDone">Enter</button>
               <button type="button" id="btnTouchCancel">Cancel</button>
@@ -327,13 +378,6 @@
         </div>
         <input id="nameInput" aria-label="Play name" style="margin-bottom:8px" />
         <h2>Draw</h2>
-        <div class="legend">
-          <span><i class="cut"></i>Cut</span>
-          <span><i class="pass"></i>Pass</span>
-          <span><i class="dribble"></i>Dribble</span>
-          <span><i class="screen"></i>Screen</span>
-          <span><i class="shot"></i>Shot</span>
-        </div>
         <div class="tool-grid">
           <button type="button" data-tool="select">Select (V)</button>
           <button type="button" data-tool="cut">Cut (C)</button>
