@@ -198,13 +198,23 @@
     return pts && pts.length ? pts[pts.length - 1] : null;
   }
 
-  function latestDribble(p, fromId) {
+  function latestFrom(p, fromId, type) {
     const lines = (p && p.lines) || [];
     for (let i = lines.length - 1; i >= 0; i--) {
       const ln = lines[i];
-      if (ln.type === "dribble" && ln.from === fromId && lineTip(ln)) return ln;
+      if (ln.from !== fromId || (type && ln.type !== type) || !lineTip(ln)) continue;
+      return ln;
     }
     return null;
+  }
+
+  function followPrevious(p, drawing) {
+    drawing.after = null;
+    if (!drawing || (drawing.type !== "pass" && drawing.type !== "shot")) return;
+    const prev = drawing.type === "pass"
+      ? latestFrom(p, drawing.from, "dribble")
+      : latestFrom(p, drawing.from);
+    if (prev) drawing.after = prev.id;
   }
 
   function pathStart(p, ln) {
@@ -797,7 +807,7 @@
       pass: "Click the passer. The line starts where the dribble ended. Click the catch, then Enter.",
       dribble: "Click the ball handler, click the path, then Enter.",
       screen: "Click the screener, click each bend, then Enter. The last point is the screen.",
-      shot: "Click the shooter, then click where the shot goes.",
+      shot: "Click the shooter. The line starts where that player’s last line ended, then click the shot.",
       ball: "Click the player who has the ball.",
     };
     hint.textContent = state.drawing
@@ -900,10 +910,7 @@
         return;
       }
       state.drawing = { type: state.tool, from: pl.id, points: [], pointer: null, after: null };
-      if (state.tool === "pass") {
-        const prev = latestDribble(p, pl.id);
-        if (prev) state.drawing.after = prev.id;
-      }
+      followPrevious(p, state.drawing);
       state.selected = { kind: "player", id: pl.id };
       render();
       return;
@@ -911,11 +918,7 @@
 
     if (pl && pl.side === "off" && !state.drawing.points.length && pl.id !== state.drawing.from) {
       state.drawing.from = pl.id;
-      state.drawing.after = null;
-      if (state.drawing.type === "pass") {
-        const prev = latestDribble(p, pl.id);
-        if (prev) state.drawing.after = prev.id;
-      }
+      followPrevious(p, state.drawing);
       render();
       return;
     }
