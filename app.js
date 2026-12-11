@@ -33,6 +33,7 @@
     cloudTimer: null,
     toastTimer: null,
     samples: {},
+    anim: null,
   };
 
   function clone(o) {
@@ -520,9 +521,9 @@
       "stroke-linecap": "round",
       "stroke-linejoin": "round",
       "stroke-dasharray": style.dash,
-      opacity: preview ? "0.55" : "1",
+      opacity: preview && !ln._solid ? "0.55" : "1",
     });
-    if (ln.type === "screen") addScreenBar(parent, logical, style.stroke);
+    if (ln.type === "screen" && !ln._hideBar) addScreenBar(parent, logical, style.stroke);
     else if (ln.type === "shot") {
       const tip = samples[samples.length - 1];
       const ball = ns("circle");
@@ -579,14 +580,15 @@
     }
   }
 
-  function drawPlayers(parent, p) {
+  function drawPlayers(parent, p, spotOf, ballOn) {
     visiblePlayers(p).forEach((pl) => {
       const on = state.selected && state.selected.kind === "player" && state.selected.id === pl.id;
+      const at = spotOf && spotOf[pl.id] ? spotOf[pl.id] : pl;
       if (pl.side === "def") {
         const arm = 11;
         const a = ns("path");
-        a.setAttribute("d", "M" + (pl.x - arm) + " " + (pl.y - arm) + " L" + (pl.x + arm) + " " + (pl.y + arm) +
-          " M" + (pl.x + arm) + " " + (pl.y - arm) + " L" + (pl.x - arm) + " " + (pl.y + arm));
+        a.setAttribute("d", "M" + (at.x - arm) + " " + (at.y - arm) + " L" + (at.x + arm) + " " + (at.y + arm) +
+          " M" + (at.x + arm) + " " + (at.y - arm) + " L" + (at.x - arm) + " " + (at.y + arm));
         a.setAttribute("fill", "none");
         a.setAttribute("stroke", on ? "#cda425" : "#16355c");
         a.setAttribute("stroke-width", on ? "4" : "3");
@@ -595,16 +597,16 @@
         return;
       }
       const circle = ns("circle");
-      circle.setAttribute("cx", pl.x);
-      circle.setAttribute("cy", pl.y);
+      circle.setAttribute("cx", at.x);
+      circle.setAttribute("cy", at.y);
       circle.setAttribute("r", "15");
       circle.setAttribute("fill", "#fff");
       circle.setAttribute("stroke", on ? "#cda425" : "#0b1f3a");
       circle.setAttribute("stroke-width", on ? "3.5" : "2");
       parent.appendChild(circle);
       const text = ns("text");
-      text.setAttribute("x", pl.x);
-      text.setAttribute("y", pl.y + 4);
+      text.setAttribute("x", at.x);
+      text.setAttribute("y", at.y + 4);
       text.setAttribute("text-anchor", "middle");
       text.setAttribute("fill", "#0b1f3a");
       text.setAttribute("font-size", "13");
@@ -612,10 +614,11 @@
       text.setAttribute("font-family", "Segoe UI, system-ui, sans-serif");
       text.textContent = pl.label || "";
       parent.appendChild(text);
-      if (p.ball === pl.id) {
+      const showBall = ballOn ? ballOn === pl.id : p.ball === pl.id;
+      if (showBall) {
         const ball = ns("circle");
-        ball.setAttribute("cx", pl.x + 11);
-        ball.setAttribute("cy", pl.y + 10);
+        ball.setAttribute("cx", at.x + 11);
+        ball.setAttribute("cy", at.y + 10);
         ball.setAttribute("r", "5.5");
         ball.setAttribute("fill", "#e07a1f");
         ball.setAttribute("stroke", "#8a3d00");
@@ -623,6 +626,230 @@
         parent.appendChild(ball);
       }
     });
+  }
+
+  function pathLength(pts) {
+    let n = 0;
+    for (let i = 1; i < pts.length; i++) n += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    return n;
+  }
+
+  function pointAlong(pts, dist) {
+    if (!pts.length) return { x: 0, y: 0 };
+    if (pts.length === 1 || dist <= 0) return { x: pts[0].x, y: pts[0].y };
+    let left = dist;
+    for (let i = 1; i < pts.length; i++) {
+      const seg = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+      if (left <= seg || i === pts.length - 1) {
+        const t = seg ? Math.min(1, left / seg) : 1;
+        return {
+          x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * t,
+          y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * t,
+        };
+      }
+      left -= seg;
+    }
+    return { x: pts[pts.length - 1].x, y: pts[pts.length - 1].y };
+  }
+
+  function clipPath(pts, dist) {
+    if (!pts.length) return [];
+    const out = [{ x: pts[0].x, y: pts[0].y }];
+    if (dist <= 0) return out;
+    let left = dist;
+    for (let i = 1; i < pts.length; i++) {
+      const seg = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+      if (left <= seg) {
+        const t = seg ? left / seg : 1;
+        out.push({
+          x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * t,
+          y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * t,
+        });
+        return out;
+      }
+      out.push({ x: pts[i].x, y: pts[i].y });
+      left -= seg;
+    }
+    return out;
+  }
+
+  function actionPath(p, ln, positions) {
+    let start = null;
+    if (ln.after) {
+      const prev = lineById(p, ln.after);
+      const tip = prev && lineTip(prev);
+      if (tip) start = { x: tip.x, y: tip.y };
+    }
+    if (!start) {
+      const pos = positions[ln.from];
+      start = pos ? { x: pos.x, y: pos.y } : { x: 0, y: 0 };
+    }
+    return [start].concat((ln.points || []).map((pt) => ({ x: pt.x, y: pt.y })));
+  }
+
+  function nearestOffense(p, pt, positions, max) {
+    let best = null;
+    let bestD = max;
+    (p.players || []).forEach((pl) => {
+      if (pl.side !== "off") return;
+      const at = positions[pl.id] || pl;
+      const d = Math.hypot(pt.x - at.x, pt.y - at.y);
+      if (d < bestD) {
+        best = pl;
+        bestD = d;
+      }
+    });
+    return best;
+  }
+
+  function setPlayButton(on) {
+    const btn = $("btnAnimate");
+    if (!btn) return;
+    btn.textContent = on ? "Stop" : "Play";
+    btn.classList.toggle("on", !!on);
+  }
+
+  function stopAnimation(redraw) {
+    const anim = state.anim;
+    if (anim && anim.raf) cancelAnimationFrame(anim.raf);
+    state.anim = null;
+    setPlayButton(false);
+    if (redraw && state.book) render();
+  }
+
+  function commitAnimStep(p, anim, ln, path) {
+    const end = path[path.length - 1];
+    const moves = ln.type === "cut" || ln.type === "dribble" || ln.type === "screen";
+    if (moves && ln.from) anim.positions[ln.from] = { x: end.x, y: end.y };
+    if (ln.type === "dribble") anim.holder = ln.from;
+    if (ln.type === "pass" || ln.type === "shot") {
+      anim.holder = null;
+      anim.looseBall = { x: end.x, y: end.y };
+      if (ln.type === "pass") {
+        const catcher = nearestOffense(p, end, anim.positions, 36);
+        if (catcher && catcher.id !== ln.from) anim.holder = catcher.id;
+      }
+    }
+  }
+
+  function drawLooseBall(parent, pt) {
+    const ball = ns("circle");
+    ball.setAttribute("cx", pt.x);
+    ball.setAttribute("cy", pt.y);
+    ball.setAttribute("r", "5.5");
+    ball.setAttribute("fill", "#e07a1f");
+    ball.setAttribute("stroke", "#8a3d00");
+    ball.setAttribute("stroke-width", "1");
+    parent.appendChild(ball);
+  }
+
+  function drawAnim(world, p) {
+    const anim = state.anim;
+    const lines = anim.lines;
+    for (let i = 0; i < anim.index && i < lines.length; i++) drawAction(world, p, lines[i], false);
+    const ln = anim.nowLine;
+    const path = anim.nowPath;
+    const t = anim.nowT || 0;
+    const active = ln && path && path.length > 1 && anim.index < lines.length;
+    let loose = anim.holder ? null : anim.looseBall;
+    if (active) {
+      const dist = pathLength(path) * t;
+      const partial = clipPath(path, Math.max(dist, 0.5));
+      drawAction(world, p, {
+        type: ln.type,
+        _path: partial,
+        _solid: true,
+        _hideBar: ln.type === "screen" && t < 0.98,
+        step: 0,
+      }, true);
+      if (ln.type === "pass") loose = pointAlong(path, dist);
+      if (ln.type === "shot") loose = null;
+    }
+    const framePos = {};
+    Object.keys(anim.positions).forEach((id) => { framePos[id] = anim.positions[id]; });
+    const moves = ln && (ln.type === "cut" || ln.type === "dribble" || ln.type === "screen");
+    if (moves && path && path.length > 1 && anim.index < lines.length) {
+      framePos[ln.from] = pointAlong(path, pathLength(path) * t);
+    }
+    const shooting = active && ln.type === "shot";
+    const ballOn = loose || shooting ? null : anim.holder;
+    drawPlayers(world, p, framePos, ballOn);
+    if (loose && !(ln && ln.type === "shot")) drawLooseBall(world, loose);
+    for (let i = 0; i < anim.index && i < lines.length; i++) drawBadge(world, p, lines[i]);
+    if (ln && anim.index < lines.length) drawBadge(world, p, ln);
+    const hint = $("hint");
+    if (hint) {
+      const n = Math.min(anim.index + 1, lines.length);
+      hint.textContent = "Playing step " + n + " of " + lines.length + ". Stop returns to the diagram.";
+    }
+  }
+
+  function tickAnimation(now) {
+    const anim = state.anim;
+    if (!anim) return;
+    const p = play();
+    if (!p || p.id !== anim.playId) {
+      stopAnimation(true);
+      return;
+    }
+    if (anim.waitUntil && now < anim.waitUntil) {
+      anim.raf = requestAnimationFrame(tickAnimation);
+      return;
+    }
+    anim.waitUntil = 0;
+    if (anim.index >= anim.lines.length) {
+      stopAnimation(true);
+      return;
+    }
+    if (!anim.t0) anim.t0 = now;
+    const ln = anim.lines[anim.index];
+    const path = actionPath(p, ln, anim.positions);
+    const len = Math.max(pathLength(path), 1);
+    const duration = Math.max(750, Math.min(1700, len * 4));
+    const t = Math.min(1, (now - anim.t0) / duration);
+    anim.nowLine = ln;
+    anim.nowPath = path;
+    anim.nowT = t;
+    renderCourt();
+    if (t < 1) {
+      anim.raf = requestAnimationFrame(tickAnimation);
+      return;
+    }
+    commitAnimStep(p, anim, ln, path);
+    anim.index += 1;
+    anim.t0 = 0;
+    anim.nowT = 1;
+    anim.waitUntil = now + (anim.index >= anim.lines.length ? 900 : 280);
+    anim.raf = requestAnimationFrame(tickAnimation);
+  }
+
+  function startAnimation() {
+    const p = play();
+    if (!p) return;
+    const lines = (p.lines || []).slice().sort((a, b) => (a.step || 0) - (b.step || 0));
+    if (!lines.length) {
+      toast("This play has no numbered steps yet.");
+      return;
+    }
+    stopAnimation(false);
+    const positions = {};
+    (p.players || []).forEach((pl) => { positions[pl.id] = { x: pl.x, y: pl.y }; });
+    state.anim = {
+      playId: p.id,
+      lines: lines,
+      index: 0,
+      t0: 0,
+      waitUntil: 0,
+      positions: positions,
+      holder: p.ball || null,
+      looseBall: null,
+      nowLine: null,
+      nowPath: null,
+      nowT: 0,
+      raf: 0,
+    };
+    setPlayButton(true);
+    state.anim.raf = requestAnimationFrame(tickAnimation);
   }
 
   function renderCourt() {
@@ -638,6 +865,10 @@
     drawCourt(world);
     const p = play();
     if (!p) return;
+    if (state.anim && state.anim.playId === p.id) {
+      drawAnim(world, p);
+      return;
+    }
     (p.lines || []).forEach((ln) => drawAction(world, p, ln, false));
     if (state.drawing && state.drawing.from) {
       const who = playerById(p, state.drawing.from);
@@ -810,7 +1041,9 @@
       shot: "Click the shooter. The line starts where that player’s last line ended, then click the shot.",
       ball: "Click the player who has the ball.",
     };
-    hint.textContent = state.drawing
+    hint.textContent = state.anim
+      ? "Playing the numbered steps in order."
+      : state.drawing
       ? "Click to add a bend. Enter or right-click finishes. Esc cancels."
       : (hints[state.tool] || "");
   }
@@ -825,6 +1058,7 @@
   }
 
   function openPlay(id) {
+    stopAnimation(false);
     state.playId = id;
     state.selected = null;
     state.drawing = null;
@@ -865,6 +1099,7 @@
 
   function onPointerDown(e) {
     if (e.button === 2) return;
+    if (state.anim) stopAnimation(true);
     const raw = svgPoint(e);
     const p = play();
     if (!p) return;
@@ -1366,6 +1601,10 @@
     const tag = (e.target && e.target.tagName) || "";
     const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
     if (e.key === "Escape") {
+      if (state.anim) {
+        stopAnimation(true);
+        return;
+      }
       if (state.drawing) cancelDraw();
       else {
         state.selected = null;
@@ -1492,6 +1731,10 @@
       set.playIds = [];
       dirty();
       render();
+    });
+    $("btnAnimate").addEventListener("click", () => {
+      if (state.anim) stopAnimation(true);
+      else startAnimation();
     });
     $("btnSetPrev").addEventListener("click", () => stepSet(-1));
     $("btnSetNext").addEventListener("click", () => stepSet(1));

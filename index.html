@@ -140,6 +140,11 @@
     .titles strong { display: block; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .titles em { font-style: normal; font-size: 11px; color: #d5deea; }
     .badge { font-size: 11px; font-weight: 800; letter-spacing: .06em; border-radius: 4px; padding: 3px 6px; background: var(--gold); color: var(--navy); }
+    .play-btn {
+      border: 0; background: var(--gold); color: var(--navy); border-radius: 4px;
+      padding: 6px 12px; font-size: 13px; font-weight: 800; min-height: 36px;
+    }
+    .play-btn.on { background: #fff; }
     .badge.defense { background: #d5deea; }
     .badge.blob, .badge.slob { background: #fff; }
     .sheet-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
@@ -241,7 +246,7 @@
     .print-page .court-svg { width: 100%; height: 6.2in; }
     @media print {
       @page { size: letter landscape; margin: 0.4in; }
-      .top, .sidebar, .tools, .col-resizer, .hint, .touch-bar, .key, #pinGate, #toast, #syncChip { display: none !important; }
+      .top, .sidebar, .tools, .col-resizer, .hint, .touch-bar, .key, #pinGate, #toast, #syncChip, .play-btn { display: none !important; }
       body { background: #fff; }
       .app { display: block; height: auto; }
       .layout { display: block; }
@@ -328,6 +333,7 @@
               <em>Raiders Basketball</em>
             </div>
             <span class="badge set" id="printType">SET</span>
+            <button type="button" id="btnAnimate" class="play-btn">Play</button>
           </div>
           <div class="sheet-body">
             <div class="court-slot">
