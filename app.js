@@ -159,9 +159,28 @@
     chip.hidden = false;
   }
 
+  function isPhone() {
+    return /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || "");
+  }
+
+  function tookLive() {
+    try { return localStorage.getItem("raiders-bball-took-live") === "1"; } catch (e) { return false; }
+  }
+
+  function markTookLive() {
+    try { localStorage.setItem("raiders-bball-took-live", "1"); } catch (e) {}
+  }
+
+  function bookBody(book) {
+    if (!book) return "";
+    const copy = JSON.parse(JSON.stringify(book));
+    delete copy.exportedAt;
+    return JSON.stringify(copy);
+  }
+
   async function pushCloudNow() {
     const cloud = window.BBallCloud;
-    if (!cloud || !cloud.canPush()) {
+    if (!cloud || !cloud.canPush() || (!isPhone() && !tookLive())) {
       setSync("Saved on this computer");
       return;
     }
@@ -1843,6 +1862,20 @@
     return true;
   }
 
+  function applyRemoteForce(remote) {
+    if (!remote || !Array.isArray(remote.plays) || !remote.plays.length) return false;
+    if (state.drawing || state.drag || state.anim) return false;
+    const openId = state.playId;
+    state.book = normalize(remote);
+    state.playId = state.book.plays.some((p) => p.id === openId) ? openId : state.book.plays[0].id;
+    state.undo = [];
+    state.redo = [];
+    try { localStorage.setItem(STORE, JSON.stringify(state.book)); } catch (e) {}
+    setSync("Opened the live book");
+    render();
+    return true;
+  }
+
   async function refreshLive() {
     const cloud = window.BBallCloud;
     if (!cloud || state.drawing || state.drag || state.anim) return;
@@ -1851,10 +1884,21 @@
     try { remote = await cloud.pull(); } catch (e) {}
     const still = state.undo.length + ":" + (state.book.exportedAt || 0);
     if (still !== before) return;
-    if (applyRemote(remote)) return;
+    const remoteAt = (remote && remote.exportedAt) || 0;
+    const different = remote && bookBody(remote) !== bookBody(state.book);
+    if (!isPhone() && !tookLive() && different && remoteAt > 0) {
+      if (applyRemoteForce(remote)) markTookLive();
+      return;
+    }
+    if (applyRemote(remote)) {
+      if (!isPhone()) markTookLive();
+      return;
+    }
     const local = readLocal();
-    if (local && (local.exportedAt || 0) > ((remote && remote.exportedAt) || 0) && cloud.canPush()) {
+    const localAt = (local && local.exportedAt) || 0;
+    if (local && localAt > remoteAt && cloud.canPush() && (isPhone() || tookLive())) {
       cloud.push(state.book);
+      if (isPhone()) markTookLive();
     }
   }
 
