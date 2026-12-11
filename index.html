@@ -23,7 +23,7 @@
     html, body { margin: 0; height: 100%; font-family: "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--bg); }
     button, input, select, textarea { font: inherit; }
     button { cursor: pointer; }
-    .app { display: grid; grid-template-rows: 52px 1fr; height: 100%; }
+    .app { display: grid; grid-template-rows: 52px minmax(0, 1fr); height: 100%; overflow: hidden; }
     .top {
       background: var(--navy); color: #fff; display: flex; align-items: center; gap: 10px;
       padding: 0 14px; border-bottom: 4px solid var(--gold);
@@ -44,7 +44,10 @@
     .layout {
       display: grid;
       grid-template-columns: var(--side-w) 12px minmax(260px, 1fr) 12px var(--tool-w);
+      grid-template-rows: minmax(0, 1fr);
+      height: 100%;
       min-height: 0;
+      overflow: hidden;
     }
     .col-resizer {
       cursor: col-resize; background: #d5dde7; position: relative; z-index: 2; touch-action: none;
@@ -121,10 +124,10 @@
     .side-actions { display: flex; flex-wrap: wrap; gap: 4px; padding-bottom: 8px; }
     .side-actions button { flex: 1; }
     .side-actions select, .side-actions .wide { flex: 1 0 100%; }
-    .stage { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+    .stage { min-width: 0; min-height: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
     .sheet {
-      flex: none; margin: 10px 10px 0; background: #fff; border-radius: 6px; min-height: 0;
-      display: flex; flex-direction: column; box-shadow: 0 1px 4px rgba(11,31,58,.08); overflow: visible;
+      flex: 1 1 auto; margin: 8px 10px 0; background: #fff; border-radius: 6px; min-height: 0;
+      display: flex; flex-direction: column; box-shadow: 0 1px 4px rgba(11,31,58,.08); overflow: hidden;
     }
     .sheet-head, .sheet-foot {
       display: flex; align-items: center; gap: 10px; background: var(--navy); color: #fff;
@@ -139,15 +142,25 @@
     .badge { font-size: 11px; font-weight: 800; letter-spacing: .06em; border-radius: 4px; padding: 3px 6px; background: var(--gold); color: var(--navy); }
     .badge.defense { background: #d5deea; }
     .badge.blob, .badge.slob { background: #fff; }
-    .sheet-body { flex: none; min-height: 0; display: flex; flex-direction: column; }
-    #court { width: 100%; height: auto; display: block; touch-action: none; background: #fff; }
-    .stage { overflow: auto; }
+    .sheet-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .court-slot { flex: 1 1 auto; min-height: 0; min-width: 0; position: relative; }
+    #court {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      display: block; touch-action: none; background: #fff;
+    }
     .print-note, #printNote {
       margin: 0; padding: 4px 12px 8px; font-size: 13px; color: var(--text);
     }
     .hint { margin: 0; padding: 6px 14px 8px; font-size: 12px; color: var(--muted); }
-    .touch-bar { display: flex; gap: 6px; padding: 0 12px 8px; }
-    .touch-bar button { border: 1px solid #c9d3df; background: #fff; border-radius: 4px; padding: 4px 8px; font-size: 12px; font-weight: 700; }
+    .touch-bar {
+      flex: none; display: flex; gap: 8px; padding: 8px 12px;
+      background: #fff; border-top: 1px solid #d5dde7;
+    }
+    .touch-bar button {
+      flex: 1; min-height: 42px; border: 1px solid #c9d3df; background: #fff;
+      border-radius: 4px; padding: 8px 10px; font-size: 15px; font-weight: 750;
+    }
+    body.drawing #btnTouchDone { background: var(--navy); color: #fff; border-color: var(--navy); }
     .tool-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 8px; }
     .tool-grid button { border: 1px solid #c9d3df; text-align: left; }
     .key {
@@ -191,10 +204,16 @@
       }
       .top .spacer { display: none; }
       #syncChip { flex: 1 0 100%; max-width: none; }
-      .layout { display: flex; flex-direction: column; }
       .col-resizer { display: none; }
-      .stage { order: 1; min-height: 0; overflow: visible; }
-      .sheet { margin: 4px 4px 0; }
+      .app { height: auto; min-height: 100%; overflow: visible; }
+      .layout { display: flex; flex-direction: column; height: auto; overflow: visible; }
+      .stage { order: 1; height: auto; min-height: 0; overflow: visible; }
+      .sheet { flex: none; margin: 4px 4px 0; overflow: visible; }
+      .sheet-body { flex: none; overflow: visible; }
+      .court-slot {
+        flex: none; width: 100%; height: auto; aspect-ratio: 1.44;
+        max-height: calc(100dvh - 220px);
+      }
       .sheet-foot { display: none; }
       .sheet-head { min-height: 0; padding: 6px 10px; }
       .sheet-head .num { font-size: 16px; width: 28px; }
@@ -226,8 +245,9 @@
       body { background: #fff; }
       .app { display: block; height: auto; }
       .layout { display: block; }
-      .stage, .sheet { display: block; margin: 0; box-shadow: none; overflow: visible; }
-      #court { width: 100%; height: auto; }
+      .stage, .sheet { display: block; margin: 0; box-shadow: none; overflow: visible; height: auto; }
+      .sheet-body, .court-slot { overflow: visible; height: auto; max-height: none; position: static; }
+      #court { position: static; width: 100%; height: auto; }
       body.print-book .app { display: none !important; }
       body.print-book #printBook { display: block; }
       .print-page { break-after: page; }
@@ -309,9 +329,11 @@
             <span class="badge set" id="printType">SET</span>
           </div>
           <div class="sheet-body">
-            <svg id="court" xmlns="http://www.w3.org/2000/svg">
-              <g id="world"></g>
-            </svg>
+            <div class="court-slot">
+              <svg id="court" xmlns="http://www.w3.org/2000/svg">
+                <g id="world"></g>
+              </svg>
+            </div>
             <p id="printNote" hidden></p>
             <div class="touch-bar">
               <button type="button" id="btnTouchDone">Enter</button>
@@ -388,7 +410,7 @@
             </li>
             <li>
               <svg viewBox="0 0 44 22" width="44" height="22" aria-hidden="true"><path d="M3 16 L24 8" fill="none" stroke="#1b7a45" stroke-width="2.4" stroke-linecap="round"/><path d="M18 3 L32 15" fill="none" stroke="#1b7a45" stroke-width="3.2" stroke-linecap="round"/></svg>
-              <span><b>Screen</b> The bar is the screen</span>
+              <span><b>Screen</b> Bend the line. The bar is the screen</span>
             </li>
             <li>
               <svg viewBox="0 0 44 22" width="44" height="22" aria-hidden="true"><path d="M3 11 H30" fill="none" stroke="#d35400" stroke-width="2.2" stroke-dasharray="1.5 4" stroke-linecap="round"/><circle cx="36" cy="11" r="5" fill="#e07a1f" stroke="#8a3d00" stroke-width="1"/></svg>

@@ -579,7 +579,7 @@
     const view = G.viewBox();
     svg.setAttribute("viewBox", view.x + " " + view.y + " " + view.w + " " + view.h);
     svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
-    svg.style.aspectRatio = String(view.w / view.h);
+    svg.style.aspectRatio = "";
     world.innerHTML = "";
     state.samples = {};
     drawCourt(world);
@@ -746,13 +746,14 @@
     document.querySelectorAll("[data-tool]").forEach((btn) => {
       btn.classList.toggle("on", btn.getAttribute("data-tool") === state.tool);
     });
+    document.body.classList.toggle("drawing", !!state.drawing);
     const hint = $("hint");
     const hints = {
       select: "Drag a player. Click a line, then drag a blue dot. The hollow dot adds a bend.",
       cut: "Click a player, click the path, then Enter.",
       pass: "Click the passer, click the catch, then Enter.",
       dribble: "Click the ball handler, click the path, then Enter.",
-      screen: "Click the screener, then click where the screen is set.",
+      screen: "Click the screener, click each bend, then Enter. The last point is the screen.",
       shot: "Click the shooter, then click where the shot goes.",
       ball: "Click the player who has the ball.",
     };
@@ -812,7 +813,7 @@
     const raw = svgPoint(e);
     const p = play();
     if (!p) return;
-    $("court").setPointerCapture(e.pointerId);
+    try { $("court").setPointerCapture(e.pointerId); } catch (err) {}
 
     if (state.tool === "select") {
       const handle = hitHandle(raw);
@@ -873,7 +874,7 @@
       return;
     }
     state.drawing.points.push(point);
-    if (state.drawing.type === "screen" || state.drawing.type === "shot") finishDraw();
+    if (state.drawing.type === "shot") finishDraw();
     else render();
   }
 
