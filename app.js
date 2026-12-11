@@ -699,9 +699,9 @@
     return out;
   }
 
-  function actionPath(p, ln, positions) {
+  function actionPath(p, ln, positions, sameStep) {
     let start = null;
-    if (ln.after) {
+    if (ln.after && !(sameStep && sameStep.has(ln.after))) {
       const prev = lineById(p, ln.after);
       const tip = prev && lineTip(prev);
       if (tip) start = { x: tip.x, y: tip.y };
@@ -769,44 +769,64 @@
     parent.appendChild(ball);
   }
 
+  function stepGroups(lines) {
+    const ordered = (lines || []).slice().sort((a, b) => (a.step || 0) - (b.step || 0));
+    const groups = [];
+    ordered.forEach((ln) => {
+      const step = ln.step || 0;
+      const last = groups[groups.length - 1];
+      if (last && last.step === step) last.lines.push(ln);
+      else groups.push({ step: step, lines: [ln] });
+    });
+    return groups;
+  }
+
   function drawAnim(world, p) {
     const anim = state.anim;
-    const lines = anim.lines;
-    for (let i = 0; i < anim.index && i < lines.length; i++) drawAction(world, p, lines[i], false);
-    const ln = anim.nowLine;
-    const path = anim.nowPath;
-    const t = anim.nowT || 0;
-    const active = ln && path && path.length > 1 && anim.index < lines.length;
-    let loose = anim.holder ? null : anim.looseBall;
-    if (active) {
-      const dist = pathLength(path) * t;
-      const partial = clipPath(path, Math.max(dist, 0.5));
-      drawAction(world, p, {
-        type: ln.type,
-        _path: partial,
-        _solid: true,
-        _hideBar: ln.type === "screen" && t < 0.98,
-        step: 0,
-      }, true);
-      if (ln.type === "pass") loose = pointAlong(path, dist);
-      if (ln.type === "shot") loose = null;
+    const groups = anim.groups;
+    for (let g = 0; g < anim.index && g < groups.length; g++) {
+      groups[g].lines.forEach((ln) => drawAction(world, p, ln, false));
     }
+    const items = anim.nowItems || [];
+    const active = anim.index < groups.length && items.length;
     const framePos = {};
     Object.keys(anim.positions).forEach((id) => { framePos[id] = anim.positions[id]; });
-    const moves = ln && (ln.type === "cut" || ln.type === "dribble" || ln.type === "screen");
-    if (moves && path && path.length > 1 && anim.index < lines.length) {
-      framePos[ln.from] = pointAlong(path, pathLength(path) * t);
+    const looses = [];
+    let ballInFlight = false;
+    if (active) {
+      items.forEach((item) => {
+        const dist = pathLength(item.path) * item.t;
+        const partial = clipPath(item.path, Math.max(dist, 0.5));
+        drawAction(world, p, {
+          type: item.ln.type,
+          _path: partial,
+          _solid: true,
+          _hideBar: item.ln.type === "screen" && item.t < 0.98,
+          step: 0,
+        }, true);
+        const moves = item.ln.type === "cut" || item.ln.type === "dribble" || item.ln.type === "screen";
+        if (moves && item.path.length > 1) framePos[item.ln.from] = pointAlong(item.path, dist);
+        if (item.ln.type === "pass") {
+          ballInFlight = true;
+          looses.push(pointAlong(item.path, dist));
+        }
+        if (item.ln.type === "shot") ballInFlight = true;
+      });
     }
-    const shooting = active && ln.type === "shot";
-    const ballOn = loose || shooting ? null : anim.holder;
+    const parked = !anim.holder && anim.looseBall && !ballInFlight ? anim.looseBall : null;
+    const ballOn = ballInFlight || parked ? null : anim.holder;
     drawPlayers(world, p, framePos, ballOn);
-    if (loose && !(ln && ln.type === "shot")) drawLooseBall(world, loose);
-    for (let i = 0; i < anim.index && i < lines.length; i++) drawBadge(world, p, lines[i]);
-    if (ln && anim.index < lines.length) drawBadge(world, p, ln);
+    looses.forEach((pt) => drawLooseBall(world, pt));
+    if (parked) drawLooseBall(world, parked);
+    for (let g = 0; g < anim.index && g < groups.length; g++) {
+      groups[g].lines.forEach((ln) => drawBadge(world, p, ln));
+    }
+    if (anim.index < groups.length) groups[anim.index].lines.forEach((ln) => drawBadge(world, p, ln));
     const hint = $("hint");
-    if (hint) {
-      const n = Math.min(anim.index + 1, lines.length);
-      hint.textContent = "Playing step " + n + " of " + lines.length + ". Stop returns to the diagram.";
+    if (hint && anim.index < groups.length) {
+      const group = groups[anim.index];
+      const together = group.lines.length > 1 ? ", " + group.lines.length + " movements at once" : "";
+      hint.textContent = "Sequence " + group.step + together + ". Stop returns to the diagram.";
     }
   }
 
@@ -823,37 +843,38 @@
       return;
     }
     anim.waitUntil = 0;
-    if (anim.index >= anim.lines.length) {
+    if (anim.index >= anim.groups.length) {
       stopAnimation(true);
       return;
     }
     if (!anim.t0) anim.t0 = now;
-    const ln = anim.lines[anim.index];
-    const path = actionPath(p, ln, anim.positions);
-    const len = Math.max(pathLength(path), 1);
-    const duration = Math.max(750, Math.min(1700, len * 4));
-    const t = Math.min(1, (now - anim.t0) / duration);
-    anim.nowLine = ln;
-    anim.nowPath = path;
-    anim.nowT = t;
+    const group = anim.groups[anim.index];
+    const sameStep = new Set(group.lines.map((ln) => ln.id));
+    const items = group.lines.map((ln) => {
+      const path = actionPath(p, ln, anim.positions, sameStep);
+      const len = Math.max(pathLength(path), 1);
+      const duration = Math.max(750, Math.min(1700, len * 4));
+      return { ln: ln, path: path, t: Math.min(1, (now - anim.t0) / duration) };
+    });
+    anim.nowItems = items;
     renderCourt();
-    if (t < 1) {
+    if (items.some((item) => item.t < 1)) {
       anim.raf = requestAnimationFrame(tickAnimation);
       return;
     }
-    commitAnimStep(p, anim, ln, path);
+    items.forEach((item) => commitAnimStep(p, anim, item.ln, item.path));
     anim.index += 1;
     anim.t0 = 0;
-    anim.nowT = 1;
-    anim.waitUntil = now + (anim.index >= anim.lines.length ? 900 : 280);
+    anim.nowItems = [];
+    anim.waitUntil = now + (anim.index >= anim.groups.length ? 900 : 280);
     anim.raf = requestAnimationFrame(tickAnimation);
   }
 
   function startAnimation() {
     const p = play();
     if (!p) return;
-    const lines = (p.lines || []).slice().sort((a, b) => (a.step || 0) - (b.step || 0));
-    if (!lines.length) {
+    const groups = stepGroups(p.lines);
+    if (!groups.length) {
       toast("This play has no numbered steps yet.");
       return;
     }
@@ -862,16 +883,14 @@
     (p.players || []).forEach((pl) => { positions[pl.id] = { x: pl.x, y: pl.y }; });
     state.anim = {
       playId: p.id,
-      lines: lines,
+      groups: groups,
       index: 0,
       t0: 0,
       waitUntil: 0,
       positions: positions,
       holder: p.ball || null,
       looseBall: null,
-      nowLine: null,
-      nowPath: null,
-      nowT: 0,
+      nowItems: [],
       raf: 0,
     };
     setPlayButton(true);
@@ -1067,8 +1086,19 @@
       shot: "Click the shooter. The line starts where that player’s last line ended, then click the shot.",
       ball: "Click the player who has the ball.",
     };
+    const seq = $("seqRow");
+    if (seq) {
+      const chosen = state.selected && state.selected.kind === "line"
+        ? (p.lines || []).find((ln) => ln.id === state.selected.id)
+        : null;
+      seq.querySelectorAll("button").forEach((btn) => {
+        const n = Number(btn.getAttribute("data-seq"));
+        btn.classList.toggle("on", !!(chosen && chosen.step === n));
+        btn.disabled = !chosen;
+      });
+    }
     hint.textContent = state.anim
-      ? "Playing the numbered steps in order."
+      ? "Playing each sequence. Lines with the same number move together."
       : state.drawing
       ? "Click to add a bend. Enter or right-click finishes. Esc cancels."
       : (hints[state.tool] || "");
@@ -1092,8 +1122,20 @@
     render();
   }
 
-  function renumber(p) {
-    (p.lines || []).forEach((ln, i) => { ln.step = i + 1; });
+  function nextStep(p) {
+    const steps = (p.lines || []).map((ln) => ln.step || 0);
+    return (steps.length ? Math.max.apply(null, steps) : 0) + 1;
+  }
+
+  function setLineStep(n) {
+    const p = play();
+    if (!p || !state.selected || state.selected.kind !== "line") return;
+    const ln = (p.lines || []).find((line) => line.id === state.selected.id);
+    if (!ln || ln.step === n) return;
+    snapshot();
+    ln.step = n;
+    dirty();
+    render();
   }
 
   function finishDraw() {
@@ -1106,12 +1148,11 @@
       type: d.type,
       from: d.from,
       points: d.points.map((pt) => ({ x: pt.x, y: pt.y })),
-      step: p.lines.length + 1,
+      step: nextStep(p),
     };
     if (d.after) line.after = d.after;
     p.lines.push(line);
     if (d.type === "dribble" || d.type === "shot" || d.type === "pass") p.ball = d.from;
-    renumber(p);
     state.selected = { kind: "line", id: p.lines[p.lines.length - 1].id };
     state.drawing = null;
     dirty();
@@ -1288,7 +1329,6 @@
       }
     } else if (state.selected.kind === "line") {
       p.lines = p.lines.filter((ln) => ln.id !== state.selected.id);
-      renumber(p);
     }
     state.selected = null;
     dirty();
@@ -1665,6 +1705,11 @@
       return;
     }
     if (typing) return;
+    if (/^[1-5]$/.test(e.key) && state.selected && state.selected.kind === "line") {
+      e.preventDefault();
+      setLineStep(Number(e.key));
+      return;
+    }
     const key = e.key.toLowerCase();
     const tools = { v: "select", c: "cut", p: "pass", d: "dribble", s: "screen", t: "shot", b: "ball" };
     if (tools[key]) {
@@ -1761,6 +1806,11 @@
     $("btnAnimate").addEventListener("click", () => {
       if (state.anim) stopAnimation(true);
       else startAnimation();
+    });
+    $("seqRow").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-seq]");
+      if (!btn) return;
+      setLineStep(Number(btn.getAttribute("data-seq")));
     });
     $("btnSetPrev").addEventListener("click", () => stepSet(-1));
     $("btnSetNext").addEventListener("click", () => stepSet(1));
