@@ -163,6 +163,14 @@
     return /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || "");
   }
 
+  function holdSet() {
+    try { return localStorage.getItem("raiders-bball-hold") === "1"; } catch (e) { return false; }
+  }
+
+  function clearHold() {
+    try { localStorage.removeItem("raiders-bball-hold"); } catch (e) {}
+  }
+
   function tookLive() {
     try { return localStorage.getItem("raiders-bball-took-live") === "1"; } catch (e) { return false; }
   }
@@ -180,8 +188,8 @@
 
   async function pushCloudNow() {
     const cloud = window.BBallCloud;
-    if (!cloud || !cloud.canPush() || (!isPhone() && !tookLive())) {
-      setSync("Saved on this computer");
+    if (!cloud || !cloud.canPush() || holdSet() || (!isPhone() && !tookLive())) {
+      setSync(holdSet() ? "Waiting for the Galaxy" : "Saved on this computer");
       return;
     }
     const res = await cloud.push(state.book);
@@ -1830,7 +1838,8 @@
     wireResize("resizeSidebar", "--side-w", 180, 420, 250, 1);
     wireResize("resizeTools", "--tool-w", 180, 380, 236, -1);
     window.addEventListener("beforeunload", () => {
-      if (window.BBallCloud && window.BBallCloud.canPush()) window.BBallCloud.push(state.book);
+      if (holdSet()) return;
+      if (window.BBallCloud && window.BBallCloud.canPush() && (isPhone() || tookLive())) window.BBallCloud.push(state.book);
     });
   }
 
@@ -1841,7 +1850,7 @@
     let openId = "";
     try { openId = sessionStorage.getItem(PLAY_KEY) || ""; } catch (e) {}
     state.playId = state.book.plays.some((p) => p.id === openId) ? openId : state.book.plays[0].id;
-    setSync(window.BBallCloud && window.BBallCloud.canPush() ? "Live" : "Saved on this computer");
+    setSync(holdSet() ? "Waiting for the Galaxy" : (window.BBallCloud && window.BBallCloud.canPush() ? "Live" : "Saved on this computer"));
     render();
     await refreshLive();
     startLive();
@@ -1885,20 +1894,28 @@
     const still = state.undo.length + ":" + (state.book.exportedAt || 0);
     if (still !== before) return;
     const remoteAt = (remote && remote.exportedAt) || 0;
-    const different = remote && bookBody(remote) !== bookBody(state.book);
-    if (!isPhone() && !tookLive() && different && remoteAt > 0) {
-      if (applyRemoteForce(remote)) markTookLive();
+    const different = !remote || bookBody(remote) !== bookBody(state.book);
+    if (holdSet()) {
+      if (different && remoteAt > 0 && applyRemoteForce(remote)) {
+        clearHold();
+        markTookLive();
+      } else {
+        setSync("Waiting for the Galaxy");
+      }
       return;
     }
-    if (applyRemote(remote)) {
-      if (!isPhone()) markTookLive();
-      return;
-    }
-    const local = readLocal();
-    const localAt = (local && local.exportedAt) || 0;
-    if (local && localAt > remoteAt && cloud.canPush() && (isPhone() || tookLive())) {
-      cloud.push(state.book);
-      if (isPhone()) markTookLive();
+    if (applyRemote(remote)) return;
+    if (different && cloud.canPush()) {
+      if ((state.book.exportedAt || 0) <= remoteAt) state.book.exportedAt = Date.now();
+      try { localStorage.setItem(STORE, JSON.stringify(state.book)); } catch (e) {}
+      setSync("Sending this phone's book…");
+      const res = await cloud.push(state.book);
+      if (res && res.ok) {
+        markTookLive();
+        setSync("Live on every device");
+      } else {
+        setSync("This phone couldn't send the book");
+      }
     }
   }
 
