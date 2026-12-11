@@ -151,12 +151,12 @@
     .tool-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 8px; }
     .tool-grid button { border: 1px solid #c9d3df; text-align: left; }
     .key {
-      margin: 0 12px 8px; padding: 8px 10px 10px;
+      margin: 4px 0 10px; padding: 8px 8px 10px;
       background: #f4f7fb; border: 1px solid #d5dde7; border-radius: 6px;
     }
     .key ul {
       list-style: none; margin: 0; padding: 0;
-      display: grid; grid-template-columns: 1fr 1fr; gap: 7px 14px;
+      display: grid; grid-template-columns: 1fr; gap: 7px;
     }
     .key li { display: flex; gap: 8px; align-items: center; font-size: 13px; line-height: 1.25; }
     .key svg { flex: none; }
@@ -199,14 +199,14 @@
       .sheet-head { min-height: 0; padding: 6px 10px; }
       .sheet-head .num { font-size: 16px; width: 28px; }
       .titles strong { font-size: 15px; }
+      .tools {
+        order: 2; border-left: 0; border-top: 1px solid #d5dde7;
+        padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+      }
       .sidebar {
-        order: 2; border-right: 0; border-top: 1px solid #d5dde7;
+        order: 3; border-right: 0; border-top: 1px solid #d5dde7;
         overflow: visible; display: block;
         padding-bottom: 8px;
-      }
-      .tools {
-        order: 3; border-left: 0; border-top: 1px solid #d5dde7;
-        padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
       }
       .play-list { max-height: 320px; overflow: auto; }
       .set-panel { margin-top: 8px; }
@@ -313,47 +313,6 @@
               <g id="world"></g>
             </svg>
             <p id="printNote" hidden></p>
-            <section class="key" aria-label="Key">
-              <h2>Key</h2>
-              <ul>
-                <li>
-                  <svg viewBox="0 0 28 22" width="28" height="22" aria-hidden="true"><circle cx="14" cy="11" r="8" fill="#fff" stroke="#0b1f3a" stroke-width="1.7"/><text x="14" y="14.5" text-anchor="middle" font-size="11" font-weight="800" fill="#0b1f3a">1</text></svg>
-                  <span><b>1–5</b> Offense</span>
-                </li>
-                <li>
-                  <svg viewBox="0 0 28 22" width="28" height="22" aria-hidden="true"><path d="M6 4 L22 18 M22 4 L6 18" fill="none" stroke="#16355c" stroke-width="2.4" stroke-linecap="round"/></svg>
-                  <span><b>X</b> Defense</span>
-                </li>
-                <li>
-                  <svg viewBox="0 0 28 22" width="28" height="22" aria-hidden="true"><circle cx="14" cy="11" r="6" fill="#e07a1f" stroke="#8a3d00" stroke-width="1.2"/></svg>
-                  <span>Has the ball</span>
-                </li>
-                <li>
-                  <svg viewBox="0 0 44 22" width="44" height="22" aria-hidden="true"><path d="M3 11 H32" fill="none" stroke="#122033" stroke-width="2.2" stroke-linecap="round"/><polygon points="40,11 31,6 31,16" fill="#122033"/></svg>
-                  <span><b>Cut</b> Runs without the ball</span>
-                </li>
-                <li>
-                  <svg viewBox="0 0 44 22" width="44" height="22" aria-hidden="true"><path d="M3 11 H32" fill="none" stroke="#c62828" stroke-width="2.2" stroke-dasharray="5 4" stroke-linecap="round"/><polygon points="40,11 31,6 31,16" fill="#c62828"/></svg>
-                  <span><b>Pass</b></span>
-                </li>
-                <li>
-                  <svg viewBox="0 0 44 22" width="44" height="22" aria-hidden="true"><path d="M3 13 Q8 4 13 13 T23 13 T33 13" fill="none" stroke="#0b1f3a" stroke-width="2.1" stroke-linecap="round"/><polygon points="42,13 33,8 33,18" fill="#0b1f3a"/></svg>
-                  <span><b>Dribble</b> Wavy line</span>
-                </li>
-                <li>
-                  <svg viewBox="0 0 44 22" width="44" height="22" aria-hidden="true"><path d="M3 16 L24 8" fill="none" stroke="#1b7a45" stroke-width="2.4" stroke-linecap="round"/><path d="M18 3 L32 15" fill="none" stroke="#1b7a45" stroke-width="3.2" stroke-linecap="round"/></svg>
-                  <span><b>Screen</b> The bar is the screen</span>
-                </li>
-                <li>
-                  <svg viewBox="0 0 44 22" width="44" height="22" aria-hidden="true"><path d="M3 11 H30" fill="none" stroke="#d35400" stroke-width="2.2" stroke-dasharray="1.5 4" stroke-linecap="round"/><circle cx="36" cy="11" r="5" fill="#e07a1f" stroke="#8a3d00" stroke-width="1"/></svg>
-                  <span><b>Shot</b></span>
-                </li>
-                <li>
-                  <svg viewBox="0 0 28 22" width="28" height="22" aria-hidden="true"><circle cx="14" cy="11" r="8" fill="#0b1f3a"/><text x="14" y="14.5" text-anchor="middle" font-size="11" font-weight="800" fill="#fff">2</text></svg>
-                  <span><b>1, 2, 3</b> Teach in this order</span>
-                </li>
-              </ul>
-            </section>
             <div class="touch-bar">
               <button type="button" id="btnTouchDone">Enter</button>
               <button type="button" id="btnTouchCancel">Cancel</button>
@@ -400,6 +359,47 @@
         <label class="check"><input type="checkbox" id="hideDef" /> Hide defense</label>
         <h2>Coaching note</h2>
         <textarea id="notes" placeholder="4 screens for 1. 5 dives."></textarea>
+        <section class="key" aria-label="Key">
+          <h2>Key</h2>
+          <ul>
+            <li>
+              <svg viewBox="0 0 28 22" width="28" height="22" aria-hidden="true"><circle cx="14" cy="11" r="8" fill="#fff" stroke="#0b1f3a" stroke-width="1.7"/><text x="14" y="14.5" text-anchor="middle" font-size="11" font-weight="800" fill="#0b1f3a">1</text></svg>
+              <span><b>1–5</b> Offense</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 28 22" width="28" height="22" aria-hidden="true"><path d="M6 4 L22 18 M22 4 L6 18" fill="none" stroke="#16355c" stroke-width="2.4" stroke-linecap="round"/></svg>
+              <span><b>X</b> Defense</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 28 22" width="28" height="22" aria-hidden="true"><circle cx="14" cy="11" r="6" fill="#e07a1f" stroke="#8a3d00" stroke-width="1.2"/></svg>
+              <span>Has the ball</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 44 22" width="44" height="22" aria-hidden="true"><path d="M3 11 H32" fill="none" stroke="#122033" stroke-width="2.2" stroke-linecap="round"/><polygon points="40,11 31,6 31,16" fill="#122033"/></svg>
+              <span><b>Cut</b> Runs without the ball</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 44 22" width="44" height="22" aria-hidden="true"><path d="M3 11 H32" fill="none" stroke="#c62828" stroke-width="2.2" stroke-dasharray="5 4" stroke-linecap="round"/><polygon points="40,11 31,6 31,16" fill="#c62828"/></svg>
+              <span><b>Pass</b></span>
+            </li>
+            <li>
+              <svg viewBox="0 0 44 22" width="44" height="22" aria-hidden="true"><path d="M3 13 Q8 4 13 13 T23 13 T33 13" fill="none" stroke="#0b1f3a" stroke-width="2.1" stroke-linecap="round"/><polygon points="42,13 33,8 33,18" fill="#0b1f3a"/></svg>
+              <span><b>Dribble</b> Wavy line</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 44 22" width="44" height="22" aria-hidden="true"><path d="M3 16 L24 8" fill="none" stroke="#1b7a45" stroke-width="2.4" stroke-linecap="round"/><path d="M18 3 L32 15" fill="none" stroke="#1b7a45" stroke-width="3.2" stroke-linecap="round"/></svg>
+              <span><b>Screen</b> The bar is the screen</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 44 22" width="44" height="22" aria-hidden="true"><path d="M3 11 H30" fill="none" stroke="#d35400" stroke-width="2.2" stroke-dasharray="1.5 4" stroke-linecap="round"/><circle cx="36" cy="11" r="5" fill="#e07a1f" stroke="#8a3d00" stroke-width="1"/></svg>
+              <span><b>Shot</b></span>
+            </li>
+            <li>
+              <svg viewBox="0 0 28 22" width="28" height="22" aria-hidden="true"><circle cx="14" cy="11" r="8" fill="#0b1f3a"/><text x="14" y="14.5" text-anchor="middle" font-size="11" font-weight="800" fill="#fff">2</text></svg>
+              <span><b>1, 2, 3</b> Teach in this order</span>
+            </li>
+          </ul>
+        </section>
         <p class="keys">
           Each new line gets the next number. Drag people and the lines stay attached.
           Click a line with Select, then drag the blue dots. The hollow dot bends the line.

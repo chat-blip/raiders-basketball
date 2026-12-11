@@ -22,7 +22,8 @@ if (horns.lines.map((ln) => ln.step).join(",") !== "1,2,3") throw new Error("ste
 const parts = B.courtParts();
 const mid = parts.three[Math.floor(parts.three.length / 2)];
 const feet = B.feetOf(mid);
-if (feet.y < 24 || feet.y > 26) throw new Error("three-point crown " + feet.y);
+const rimFeet = B.feetOf(parts.rim);
+if (Math.abs(feet.y - (rimFeet.y + 19.75)) > 0.6) throw new Error("three-point crown " + feet.y);
 const end = B.feetOf(parts.three[0]);
 if (Math.abs(end.y) > 0.4) throw new Error("three-point baseline " + end.y);
 if (end.x < 4 || end.x > 10) throw new Error("three-point corner " + end.x);
@@ -31,5 +32,5 @@ parts.three.forEach((pt) => {
   if (f.x < -0.2 || f.x > 50.2 || f.y < -0.3 || f.y > 47.2) throw new Error("arc outside " + f.x + "," + f.y);
 });
 const rim = B.feetOf(parts.rim);
-if (Math.abs(rim.x - 25) > 0.01 || Math.abs(rim.y - 5.25) > 0.01) throw new Error("rim");
+if (Math.abs(rim.x - 25) > 0.01 || Math.abs(rim.y - 1.55) > 0.05) throw new Error("rim " + rim.y);
 console.log("ok", book.plays.length, "plays; three-point crown", feet.y.toFixed(2));

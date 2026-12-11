@@ -4,8 +4,9 @@
   const PAD = 46;
   const COURT_W = 50 * FT;
   const COURT_H = 47 * FT;
+  const RIM_Y = 1.55;
   const VIEW_X0 = -2.8;
-  const VIEW_Y0 = -2.8;
+  const VIEW_Y0 = -1.7;
   const VIEW_X1 = 52.8;
   const VIEW_Y1 = 37;
 
@@ -45,7 +46,7 @@
 
   function manDef(off) {
     const rimX = 25;
-    const rimY = 5.25;
+    const rimY = RIM_Y;
     return off.map(function (p, i) {
       const f = feetOf(p);
       const dx = rimX - f.x;
@@ -167,7 +168,7 @@
 
   function courtParts() {
     const r = 19.75;
-    const rimY = 5.25;
+    const rimY = RIM_Y;
     const dx = Math.sqrt(r * r - rimY * rimY);
     const aL = Math.atan2(-rimY, -dx);
     const aR = Math.atan2(-rimY, dx);
@@ -189,7 +190,7 @@
       ftDash: arcPx(25, 19, 6, Math.PI, Math.PI * 2, 28),
       restricted: arcPx(25, rimY, 4, 0, Math.PI, 20),
       baseline: [spot(0, 0), spot(50, 0)],
-      board: Object.assign(spot(22, 3.45), { w: 6 * FT, h: 0.9 * FT }),
+      board: Object.assign(spot(22, 0.05), { w: 6 * FT, h: 0.75 * FT }),
       halfCircle: arcPx(25, 47, 6, Math.PI, Math.PI * 2, 28),
       halfLine: [spot(0, 47), spot(50, 47)],
     };
