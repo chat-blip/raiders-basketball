@@ -5,6 +5,7 @@
   const COURT_W = 50 * FT;
   const COURT_H = 47 * FT;
   const RIM_Y = 1.55;
+  const THREE_Y = 5.25;
   const VIEW_X0 = -2.8;
   const VIEW_Y0 = -1.7;
   const VIEW_X1 = 52.8;
@@ -169,9 +170,10 @@
   function courtParts() {
     const r = 19.75;
     const rimY = RIM_Y;
-    const dx = Math.sqrt(r * r - rimY * rimY);
-    const aL = Math.atan2(-rimY, -dx);
-    const aR = Math.atan2(-rimY, dx);
+    const threeY = THREE_Y;
+    const dx = Math.sqrt(r * r - threeY * threeY);
+    const aL = Math.atan2(-threeY, -dx);
+    const aR = Math.atan2(-threeY, dx);
     return {
       width: COURT_W,
       height: COURT_H,
@@ -185,7 +187,7 @@
         const p = spot(x, 7);
         return { x: p.x - 5, y: p.y - 7, w: 10, h: 14 };
       }),
-      three: arcPx(25, rimY, r, aL, aR - Math.PI * 2, 56),
+      three: arcPx(25, threeY, r, aL, aR - Math.PI * 2, 56),
       ftSolid: arcPx(25, 19, 6, 0, Math.PI, 28),
       ftDash: arcPx(25, 19, 6, Math.PI, Math.PI * 2, 28),
       restricted: arcPx(25, rimY, 4, 0, Math.PI, 20),

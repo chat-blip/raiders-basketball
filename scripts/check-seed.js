@@ -22,8 +22,8 @@ if (horns.lines.map((ln) => ln.step).join(",") !== "1,2,3") throw new Error("ste
 const parts = B.courtParts();
 const mid = parts.three[Math.floor(parts.three.length / 2)];
 const feet = B.feetOf(mid);
-const rimFeet = B.feetOf(parts.rim);
-if (Math.abs(feet.y - (rimFeet.y + 19.75)) > 0.6) throw new Error("three-point crown " + feet.y);
+if (feet.y < 24.5 || feet.y > 25.5) throw new Error("three-point crown " + feet.y);
+if (feet.y + 0.2 < 25) throw new Error("three-point inside free-throw circle " + feet.y);
 const end = B.feetOf(parts.three[0]);
 if (Math.abs(end.y) > 0.4) throw new Error("three-point baseline " + end.y);
 if (end.x < 4 || end.x > 10) throw new Error("three-point corner " + end.x);
