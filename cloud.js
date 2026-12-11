@@ -106,6 +106,24 @@
     location.replace(location.pathname + "?t=" + Date.now());
   }
 
+  function refreshApp() {
+    function go() {
+      location.replace(location.pathname + "?t=" + Date.now());
+    }
+    var clearing = Promise.resolve();
+    if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+      clearing = navigator.serviceWorker.getRegistrations().then(function (regs) {
+        return Promise.all(regs.map(function (r) { return r.unregister(); }));
+      });
+    }
+    clearing.then(function () {
+      if (!window.caches || !caches.keys) return;
+      return caches.keys().then(function (keys) {
+        return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+      });
+    }).then(go, go);
+  }
+
   function decodeB64(s) {
     const bin = atob(String(s || "").replace(/\n/g, ""));
     try { return decodeURIComponent(escape(bin)); } catch (e) { return bin; }
@@ -228,6 +246,8 @@
   function wire() {
     const out = document.getElementById("btnSignOut");
     if (out) out.addEventListener("click", function (e) { e.preventDefault(); signOut(); });
+    const refresh = document.getElementById("btnRefresh");
+    if (refresh) refresh.addEventListener("click", function (e) { e.preventDefault(); refreshApp(); });
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
       navigator.serviceWorker.register("sw.js").catch(function () {});
     }
