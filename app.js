@@ -367,19 +367,58 @@
     poly(parent, c.three, { stroke: "#8ea0b3", "stroke-width": "1.7" });
     poly(parent, c.ftSolid, { stroke: "#8ea0b3", "stroke-width": "1.6" });
     poly(parent, c.ftDash, { stroke: "#8ea0b3", "stroke-width": "1.4", "stroke-dasharray": "5 5" });
-    poly(parent, c.restricted, { stroke: "#c45c26", "stroke-width": "1.3" });
+    poly(parent, c.restricted, { stroke: "#9aa8b8", "stroke-width": "1.4" });
     poly(parent, c.halfLine, { stroke: "#8ea0b3", "stroke-width": "1.7" });
     poly(parent, c.halfCircle, { stroke: "#8ea0b3", "stroke-width": "1.6" });
-    poly(parent, c.backboard, { stroke: "#122033", "stroke-width": "3", "stroke-linecap": "square" });
+    poly(parent, c.baseline, { stroke: "#122033", "stroke-width": "3.2", "stroke-linecap": "square" });
+    drawHoop(parent, c);
+  }
 
-    const rim = ns("circle");
-    rim.setAttribute("cx", c.rim.x);
-    rim.setAttribute("cy", c.rim.y);
-    rim.setAttribute("r", c.rimR);
-    rim.setAttribute("fill", "none");
-    rim.setAttribute("stroke", "#e07a1f");
-    rim.setAttribute("stroke-width", "2");
-    parent.appendChild(rim);
+  function drawHoop(parent, c) {
+    const board = ns("rect");
+    board.setAttribute("x", c.board.x);
+    board.setAttribute("y", c.board.y);
+    board.setAttribute("width", c.board.w);
+    board.setAttribute("height", c.board.h);
+    board.setAttribute("fill", "#fbfbfb");
+    board.setAttribute("stroke", "#111");
+    board.setAttribute("stroke-width", "2.6");
+    parent.appendChild(board);
+
+    const faceY = c.board.y + c.board.h;
+    const neck = ns("line");
+    neck.setAttribute("x1", c.rim.x);
+    neck.setAttribute("y1", faceY);
+    neck.setAttribute("x2", c.rim.x);
+    neck.setAttribute("y2", c.rim.y);
+    neck.setAttribute("stroke", "#333");
+    neck.setAttribute("stroke-width", "2.2");
+    parent.appendChild(neck);
+
+    const ring = ns("circle");
+    ring.setAttribute("cx", c.rim.x);
+    ring.setAttribute("cy", c.rim.y);
+    ring.setAttribute("r", c.rimR);
+    ring.setAttribute("fill", "rgba(255,255,255,0.55)");
+    ring.setAttribute("stroke", "#e07a1f");
+    ring.setAttribute("stroke-width", "3.6");
+    parent.appendChild(ring);
+
+    const r = c.rimR;
+    const drop = r * 1.55;
+    const net = ns("path");
+    net.setAttribute("fill", "none");
+    net.setAttribute("stroke", "#8d97a3");
+    net.setAttribute("stroke-width", "1.3");
+    net.setAttribute("d", [
+      "M", c.rim.x - r * 0.72, c.rim.y + r * 0.35,
+      "L", c.rim.x - r * 0.28, c.rim.y + drop,
+      "M", c.rim.x, c.rim.y + r * 0.2,
+      "L", c.rim.x, c.rim.y + drop + 2,
+      "M", c.rim.x + r * 0.72, c.rim.y + r * 0.35,
+      "L", c.rim.x + r * 0.28, c.rim.y + drop,
+    ].join(" "));
+    parent.appendChild(net);
   }
 
   function addArrow(parent, samples, color, size) {
@@ -537,7 +576,10 @@
     const svg = $("court");
     const world = $("world");
     if (!svg || !world) return;
-    svg.setAttribute("viewBox", "0 0 " + G.VB_W + " " + G.VB_H);
+    const view = G.viewBox();
+    svg.setAttribute("viewBox", view.x + " " + view.y + " " + view.w + " " + view.h);
+    svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+    svg.style.aspectRatio = String(view.w / view.h);
     world.innerHTML = "";
     state.samples = {};
     drawCourt(world);
@@ -1122,7 +1164,10 @@
   function sheetSvg(p) {
     const wrap = document.createElement("div");
     const svg = ns("svg");
-    svg.setAttribute("viewBox", "0 0 " + G.VB_W + " " + G.VB_H);
+    const view = G.viewBox();
+    svg.setAttribute("viewBox", view.x + " " + view.y + " " + view.w + " " + view.h);
+    svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+    svg.style.aspectRatio = String(view.w / view.h);
     svg.setAttribute("class", "court-svg");
     const world = ns("g");
     const prevHide = state.hideDef;

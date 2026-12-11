@@ -27,6 +27,7 @@
     .top {
       background: var(--navy); color: #fff; display: flex; align-items: center; gap: 10px;
       padding: 0 14px; border-bottom: 4px solid var(--gold);
+      position: sticky; top: 0; z-index: 6;
     }
     .brand { font-weight: 800; letter-spacing: .08em; font-size: 15px; }
     .brand span { color: var(--gold); font-weight: 650; letter-spacing: 0; margin-left: 8px; font-size: 13px; }
@@ -122,8 +123,8 @@
     .side-actions select, .side-actions .wide { flex: 1 0 100%; }
     .stage { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
     .sheet {
-      flex: 1; margin: 10px 10px 0; background: #fff; border-radius: 6px; min-height: 0;
-      display: flex; flex-direction: column; box-shadow: 0 1px 4px rgba(11,31,58,.08); overflow: hidden;
+      flex: none; margin: 10px 10px 0; background: #fff; border-radius: 6px; min-height: 0;
+      display: flex; flex-direction: column; box-shadow: 0 1px 4px rgba(11,31,58,.08); overflow: visible;
     }
     .sheet-head, .sheet-foot {
       display: flex; align-items: center; gap: 10px; background: var(--navy); color: #fff;
@@ -138,8 +139,9 @@
     .badge { font-size: 11px; font-weight: 800; letter-spacing: .06em; border-radius: 4px; padding: 3px 6px; background: var(--gold); color: var(--navy); }
     .badge.defense { background: #d5deea; }
     .badge.blob, .badge.slob { background: #fff; }
-    .sheet-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-    #court { width: 100%; height: 100%; touch-action: none; background: #fff; }
+    .sheet-body { flex: none; min-height: 0; display: flex; flex-direction: column; }
+    #court { width: 100%; height: auto; display: block; touch-action: none; background: #fff; }
+    .stage { overflow: auto; }
     .print-note, #printNote {
       margin: 0; padding: 4px 12px 8px; font-size: 13px; color: var(--text);
     }
@@ -191,9 +193,12 @@
       #syncChip { flex: 1 0 100%; max-width: none; }
       .layout { display: flex; flex-direction: column; }
       .col-resizer { display: none; }
-      .stage { order: 1; min-height: 0; }
-      .sheet { min-height: 0; margin: 8px 8px 0; }
-      #court { min-height: 46vh; }
+      .stage { order: 1; min-height: 0; overflow: visible; }
+      .sheet { margin: 4px 4px 0; }
+      .sheet-foot { display: none; }
+      .sheet-head { min-height: 0; padding: 6px 10px; }
+      .sheet-head .num { font-size: 16px; width: 28px; }
+      .titles strong { font-size: 15px; }
       .sidebar {
         order: 2; border-right: 0; border-top: 1px solid #d5dde7;
         overflow: visible; display: block;
@@ -222,7 +227,7 @@
       .app { display: block; height: auto; }
       .layout { display: block; }
       .stage, .sheet { display: block; margin: 0; box-shadow: none; overflow: visible; }
-      #court { height: 6.2in; }
+      #court { width: 100%; height: auto; }
       body.print-book .app { display: none !important; }
       body.print-book #printBook { display: block; }
       .print-page { break-after: page; }

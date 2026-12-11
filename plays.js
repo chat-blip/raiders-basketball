@@ -4,8 +4,10 @@
   const PAD = 46;
   const COURT_W = 50 * FT;
   const COURT_H = 47 * FT;
-  const VB_W = PAD * 2 + COURT_W;
-  const VB_H = PAD * 2 + COURT_H;
+  const VIEW_X0 = -2.8;
+  const VIEW_Y0 = -2.8;
+  const VIEW_X1 = 52.8;
+  const VIEW_Y1 = 37;
 
   function spot(fx, fy) {
     return {
@@ -152,6 +154,17 @@
     return off.concat(manDef(off));
   }
 
+  function viewBox() {
+    const a = spot(VIEW_X0, VIEW_Y0);
+    const b = spot(VIEW_X1, VIEW_Y1);
+    return {
+      x: a.x,
+      y: a.y,
+      w: Math.round((b.x - a.x) * 10) / 10,
+      h: Math.round((b.y - a.y) * 10) / 10,
+    };
+  }
+
   function courtParts() {
     const r = 19.75;
     const rimY = 5.25;
@@ -175,6 +188,8 @@
       ftSolid: arcPx(25, 19, 6, 0, Math.PI, 28),
       ftDash: arcPx(25, 19, 6, Math.PI, Math.PI * 2, 28),
       restricted: arcPx(25, rimY, 4, 0, Math.PI, 20),
+      baseline: [spot(0, 0), spot(50, 0)],
+      board: Object.assign(spot(22, 3.45), { w: 6 * FT, h: 0.9 * FT }),
       halfCircle: arcPx(25, 47, 6, Math.PI, Math.PI * 2, 28),
       halfLine: [spot(0, 47), spot(50, 47)],
     };
@@ -264,8 +279,7 @@
     PAD: PAD,
     COURT_W: COURT_W,
     COURT_H: COURT_H,
-    VB_W: VB_W,
-    VB_H: VB_H,
+    viewBox: viewBox,
     spot: spot,
     feetOf: feetOf,
     courtParts: courtParts,
