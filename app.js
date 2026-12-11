@@ -1,0 +1,1507 @@
+/* Raiders basketball play designer */
+(function () {
+  const STORE = "raiders-bball-book-v1";
+  const UI_STORE = "raiders-bball-ui-v1";
+  const PLAY_KEY = "raiders-bball-open";
+  const G = window.BBall;
+  const $ = (id) => document.getElementById(id);
+
+  const STYLE = {
+    cut: { stroke: "#122033", width: 2.7, dash: "" },
+    pass: { stroke: "#c62828", width: 2.5, dash: "8 6" },
+    dribble: { stroke: "#0b1f3a", width: 2.5, dash: "" },
+    screen: { stroke: "#1b7a45", width: 3.4, dash: "" },
+    shot: { stroke: "#d35400", width: 2.5, dash: "1.5 6" },
+  };
+
+  const state = {
+    book: null,
+    playId: null,
+    tool: "select",
+    selected: null,
+    drawing: null,
+    drag: null,
+    listDrag: null,
+    undo: [],
+    redo: [],
+    snap: true,
+    hideDef: false,
+    favOnly: false,
+    kind: "all",
+    query: "",
+    sort: "manual",
+    cloudTimer: null,
+    toastTimer: null,
+    samples: {},
+  };
+
+  function clone(o) {
+    return JSON.parse(JSON.stringify(o));
+  }
+
+  function uid(prefix) {
+    return prefix + "-" + Math.random().toString(36).slice(2, 8);
+  }
+
+  function play() {
+    const plays = state.book.plays;
+    return plays.find((p) => p.id === state.playId) || plays[0];
+  }
+
+  function currentSet() {
+    const sets = state.book.sets || [];
+    return sets.find((s) => s.id === state.book.currentSetId) || sets[0];
+  }
+
+  function typeLabel(type) {
+    if (type === "defense") return "DEF";
+    if (type === "blob") return "BLOB";
+    if (type === "slob") return "SLOB";
+    return "SET";
+  }
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    }[c]));
+  }
+
+  function toast(msg) {
+    const t = $("toast");
+    if (!t) return;
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(() => { t.hidden = true; }, 1700);
+  }
+
+  function snapshot() {
+    state.undo.push(JSON.stringify({ book: state.book, playId: state.playId }));
+    if (state.undo.length > 50) state.undo.shift();
+    state.redo = [];
+  }
+
+  function restore(raw) {
+    const data = JSON.parse(raw);
+    state.book = data.book;
+    state.playId = data.playId;
+    state.drawing = null;
+    state.drag = null;
+    dirty(false);
+    render();
+  }
+
+  function undo() {
+    if (!state.undo.length) return;
+    state.redo.push(JSON.stringify({ book: state.book, playId: state.playId }));
+    restore(state.undo.pop());
+  }
+
+  function redo() {
+    if (!state.redo.length) return;
+    state.undo.push(JSON.stringify({ book: state.book, playId: state.playId }));
+    restore(state.redo.pop());
+  }
+
+  function readLocal() {
+    try {
+      const raw = localStorage.getItem(STORE);
+      if (!raw) return null;
+      const book = JSON.parse(raw);
+      return book && Array.isArray(book.plays) ? book : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function normalize(book) {
+    book.version = 1;
+    book.plays = Array.isArray(book.plays) ? book.plays : [];
+    book.sets = Array.isArray(book.sets) && book.sets.length
+      ? book.sets
+      : [{ id: uid("set"), name: "Practice", playIds: [] }];
+    if (!book.sets.some((s) => s.id === book.currentSetId)) book.currentSetId = book.sets[0].id;
+    book.plays.forEach((p) => {
+      p.players = p.players || [];
+      p.lines = p.lines || [];
+      p.note = p.note || "";
+      p.type = p.type || "set";
+      p.num = p.num || "";
+      p.name = p.name || "Play";
+      if (!p.ball) {
+        const first = p.players.find((pl) => pl.side === "off");
+        p.ball = first ? first.id : "";
+      }
+    });
+    book.sets.forEach((s) => {
+      s.playIds = (s.playIds || []).filter((id) => book.plays.some((p) => p.id === id));
+    });
+    return book;
+  }
+
+  function dirty(pushCloud) {
+    state.book.exportedAt = Date.now();
+    try { localStorage.setItem(STORE, JSON.stringify(state.book)); } catch (e) {}
+    try { sessionStorage.setItem(PLAY_KEY, state.playId || ""); } catch (e) {}
+    setSync(pushCloud === false ? state.syncText || "Saved on this computer" : "Saving…");
+    if (pushCloud === false) return;
+    clearTimeout(state.cloudTimer);
+    state.cloudTimer = setTimeout(pushCloudNow, 800);
+  }
+
+  function setSync(text) {
+    state.syncText = text;
+    const chip = $("syncChip");
+    if (!chip) return;
+    chip.textContent = text;
+    chip.hidden = false;
+  }
+
+  async function pushCloudNow() {
+    const cloud = window.BBallCloud;
+    if (!cloud || !cloud.canPush()) {
+      setSync("Saved on this computer");
+      return;
+    }
+    const res = await cloud.push(state.book);
+    setSync(res && res.ok ? "Saved to the cloud" : "Saved on this computer — cloud save didn't go through");
+  }
+
+  function svgPoint(evt) {
+    const svg = $("court");
+    const pt = svg.createSVGPoint();
+    pt.x = evt.clientX;
+    pt.y = evt.clientY;
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return { x: 0, y: 0 };
+    const p = pt.matrixTransform(ctm.inverse());
+    return { x: p.x, y: p.y };
+  }
+
+  function snap(pt) {
+    if (!state.snap) return { x: pt.x, y: pt.y };
+    const fx = (pt.x - G.PAD) / G.FT;
+    const fy = (pt.y - G.PAD) / G.FT;
+    return G.spot(Math.round(fx * 2) / 2, Math.round(fy * 2) / 2);
+  }
+
+  function playerById(p, id) {
+    return (p.players || []).find((pl) => pl.id === id) || null;
+  }
+
+  function lineById(p, id) {
+    return (p.lines || []).find((ln) => ln.id === id) || null;
+  }
+
+  function pathOf(p, ln) {
+    const who = playerById(p, ln.from);
+    const start = who ? { x: who.x, y: who.y } : (ln.points[0] || { x: 0, y: 0 });
+    return [start].concat(ln.points || []);
+  }
+
+  function densify(pts, step) {
+    if (pts.length < 2) return pts.slice();
+    const out = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      const n = Math.max(1, Math.ceil(len / step));
+      for (let k = 0; k < n; k++) {
+        const t = k / n;
+        out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+      }
+    }
+    out.push(pts[pts.length - 1]);
+    return out;
+  }
+
+  function wavy(pts) {
+    const dense = densify(pts, 5);
+    let dist = 0;
+    const out = [];
+    for (let i = 0; i < dense.length; i++) {
+      const prev = dense[Math.max(0, i - 1)];
+      const next = dense[Math.min(dense.length - 1, i + 1)];
+      const dx = next.x - prev.x;
+      const dy = next.y - prev.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const off = Math.sin((dist / 16) * Math.PI * 2) * 4.4;
+      out.push({ x: dense[i].x + (-dy / len) * off, y: dense[i].y + (dx / len) * off });
+      if (i) dist += Math.hypot(dense[i].x - dense[i - 1].x, dense[i].y - dense[i - 1].y);
+    }
+    return out;
+  }
+
+  function drawSamples(p, ln) {
+    const base = pathOf(p, ln);
+    if (ln.type === "dribble") return wavy(base);
+    return base;
+  }
+
+  function dAttr(pts) {
+    return pts.map((pt, i) => (i ? "L" : "M") + pt.x.toFixed(1) + " " + pt.y.toFixed(1)).join(" ");
+  }
+
+  function arrowPoints(tip, dirx, diry, size) {
+    const len = Math.hypot(dirx, diry) || 1;
+    const ux = dirx / len;
+    const uy = diry / len;
+    const px = -uy;
+    const py = ux;
+    const bx = tip.x - ux * size;
+    const by = tip.y - uy * size;
+    const w = size * 0.48;
+    return tip.x + "," + tip.y + " " + (bx + px * w) + "," + (by + py * w) + " " + (bx - px * w) + "," + (by - py * w);
+  }
+
+  function distToSeg(p, a, b) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy;
+    let t = l2 ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+  }
+
+  function visiblePlayers(p) {
+    return (p.players || []).filter((pl) => !(state.hideDef && pl.side === "def"));
+  }
+
+  function hitPlayer(pt) {
+    const p = play();
+    let best = null;
+    let bestD = 18;
+    visiblePlayers(p).forEach((pl) => {
+      const d = Math.hypot(pt.x - pl.x, pt.y - pl.y);
+      if (d < bestD) {
+        best = pl;
+        bestD = d;
+      }
+    });
+    return best;
+  }
+
+  function hitLine(pt) {
+    const p = play();
+    let best = null;
+    let bestD = 12;
+    (p.lines || []).forEach((ln) => {
+      const samples = state.samples[ln.id] || drawSamples(p, ln);
+      for (let i = 1; i < samples.length; i++) {
+        const d = distToSeg(pt, samples[i - 1], samples[i]);
+        if (d < bestD) {
+          best = ln;
+          bestD = d;
+        }
+      }
+    });
+    return best;
+  }
+
+  function hitHandle(pt) {
+    if (!state.selected || state.selected.kind !== "line") return null;
+    const p = play();
+    const ln = lineById(p, state.selected.id);
+    if (!ln) return null;
+    const full = pathOf(p, ln);
+    for (let i = 1; i < full.length; i++) {
+      if (Math.hypot(pt.x - full[i].x, pt.y - full[i].y) < 9) {
+        return { id: ln.id, index: i - 1, mid: false };
+      }
+    }
+    for (let i = 1; i < full.length; i++) {
+      const m = { x: (full[i - 1].x + full[i].x) / 2, y: (full[i - 1].y + full[i].y) / 2 };
+      if (Math.hypot(pt.x - m.x, pt.y - m.y) < 8) return { id: ln.id, index: i - 1, mid: true };
+    }
+    return null;
+  }
+
+  function ns(name) {
+    return document.createElementNS("http://www.w3.org/2000/svg", name);
+  }
+
+  function poly(parent, pts, attrs) {
+    const el = ns("path");
+    el.setAttribute("d", dAttr(pts));
+    el.setAttribute("fill", "none");
+    Object.keys(attrs).forEach((k) => el.setAttribute(k, attrs[k]));
+    parent.appendChild(el);
+    return el;
+  }
+
+  function drawCourt(parent) {
+    const c = G.courtParts();
+    const floor = ns("rect");
+    floor.setAttribute("x", c.origin.x);
+    floor.setAttribute("y", c.origin.y);
+    floor.setAttribute("width", c.width);
+    floor.setAttribute("height", c.height);
+    floor.setAttribute("fill", "#f7f9fb");
+    floor.setAttribute("stroke", "#8ea0b3");
+    floor.setAttribute("stroke-width", "2");
+    parent.appendChild(floor);
+
+    const lane = ns("rect");
+    lane.setAttribute("x", c.lane.x);
+    lane.setAttribute("y", c.lane.y);
+    lane.setAttribute("width", c.lane.w);
+    lane.setAttribute("height", c.lane.h);
+    lane.setAttribute("fill", "#e7eef6");
+    lane.setAttribute("stroke", "#8ea0b3");
+    lane.setAttribute("stroke-width", "1.6");
+    parent.appendChild(lane);
+
+    c.blocks.forEach((b) => {
+      const mark = ns("rect");
+      mark.setAttribute("x", b.x);
+      mark.setAttribute("y", b.y);
+      mark.setAttribute("width", b.w);
+      mark.setAttribute("height", b.h);
+      mark.setAttribute("fill", "#d5dee8");
+      mark.setAttribute("stroke", "#8ea0b3");
+      mark.setAttribute("stroke-width", "1");
+      parent.appendChild(mark);
+    });
+
+    poly(parent, c.three, { stroke: "#8ea0b3", "stroke-width": "1.7" });
+    poly(parent, c.ftSolid, { stroke: "#8ea0b3", "stroke-width": "1.6" });
+    poly(parent, c.ftDash, { stroke: "#8ea0b3", "stroke-width": "1.4", "stroke-dasharray": "5 5" });
+    poly(parent, c.restricted, { stroke: "#c45c26", "stroke-width": "1.3" });
+    poly(parent, c.halfLine, { stroke: "#8ea0b3", "stroke-width": "1.7" });
+    poly(parent, c.halfCircle, { stroke: "#8ea0b3", "stroke-width": "1.6" });
+    poly(parent, c.backboard, { stroke: "#122033", "stroke-width": "3", "stroke-linecap": "square" });
+
+    const rim = ns("circle");
+    rim.setAttribute("cx", c.rim.x);
+    rim.setAttribute("cy", c.rim.y);
+    rim.setAttribute("r", c.rimR);
+    rim.setAttribute("fill", "none");
+    rim.setAttribute("stroke", "#e07a1f");
+    rim.setAttribute("stroke-width", "2");
+    parent.appendChild(rim);
+  }
+
+  function addArrow(parent, samples, color, size) {
+    if (samples.length < 2) return;
+    const a = samples[samples.length - 2];
+    const b = samples[samples.length - 1];
+    const head = ns("polygon");
+    head.setAttribute("points", arrowPoints(b, b.x - a.x, b.y - a.y, size || 13));
+    head.setAttribute("fill", color);
+    parent.appendChild(head);
+  }
+
+  function addScreenBar(parent, pts, color) {
+    if (pts.length < 2) return;
+    const a = pts[pts.length - 2];
+    const b = pts[pts.length - 1];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+    const w = 15;
+    poly(parent, [
+      { x: b.x + nx * w, y: b.y + ny * w },
+      { x: b.x - nx * w, y: b.y - ny * w },
+    ], { stroke: color, "stroke-width": "4", "stroke-linecap": "round" });
+  }
+
+  function stepSpot(pts) {
+    if (pts.length < 2) return null;
+    const a = pts[0];
+    const b = pts[1];
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const d = Math.min(26, len * 0.45);
+    return { x: a.x + ((b.x - a.x) / len) * d, y: a.y + ((b.y - a.y) / len) * d };
+  }
+
+  function drawAction(parent, p, ln, preview) {
+    const samples = preview ? (ln.type === "dribble" ? wavy(ln._path) : ln._path) : drawSamples(p, ln);
+    if (!preview) state.samples[ln.id] = samples;
+    const style = STYLE[ln.type] || STYLE.cut;
+    const logical = preview ? ln._path : pathOf(p, ln);
+    poly(parent, ln.type === "screen" ? logical : samples, {
+      stroke: style.stroke,
+      "stroke-width": String(style.width),
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+      "stroke-dasharray": style.dash,
+      opacity: preview ? "0.55" : "1",
+    });
+    if (ln.type === "screen") addScreenBar(parent, logical, style.stroke);
+    else if (ln.type === "shot") {
+      const tip = samples[samples.length - 1];
+      const ball = ns("circle");
+      ball.setAttribute("cx", tip.x);
+      ball.setAttribute("cy", tip.y);
+      ball.setAttribute("r", "5.5");
+      ball.setAttribute("fill", "#e07a1f");
+      ball.setAttribute("stroke", "#8a3d00");
+      ball.setAttribute("stroke-width", "1");
+      parent.appendChild(ball);
+    } else addArrow(parent, samples, style.stroke, 13);
+
+  }
+
+  function drawBadge(parent, p, ln) {
+    if (!ln.step) return;
+    const at = stepSpot(pathOf(p, ln));
+    if (!at) return;
+    const badge = ns("circle");
+    badge.setAttribute("cx", at.x);
+    badge.setAttribute("cy", at.y);
+    badge.setAttribute("r", "8");
+    badge.setAttribute("fill", "#0b1f3a");
+    parent.appendChild(badge);
+    const text = ns("text");
+    text.setAttribute("x", at.x);
+    text.setAttribute("y", at.y + 3.5);
+    text.setAttribute("text-anchor", "middle");
+    text.setAttribute("fill", "#fff");
+    text.setAttribute("font-size", "10");
+    text.setAttribute("font-weight", "700");
+    text.setAttribute("font-family", "Segoe UI, system-ui, sans-serif");
+    text.textContent = String(ln.step);
+    parent.appendChild(text);
+  }
+
+  function drawHandles(parent, p, ln) {
+    const full = pathOf(p, ln);
+    for (let i = 1; i < full.length; i++) {
+      const mid = ns("circle");
+      mid.setAttribute("cx", (full[i - 1].x + full[i].x) / 2);
+      mid.setAttribute("cy", (full[i - 1].y + full[i].y) / 2);
+      mid.setAttribute("r", "4.5");
+      mid.setAttribute("fill", "#fff");
+      mid.setAttribute("stroke", "#2f6fed");
+      mid.setAttribute("stroke-width", "1.6");
+      parent.appendChild(mid);
+      const dot = ns("circle");
+      dot.setAttribute("cx", full[i].x);
+      dot.setAttribute("cy", full[i].y);
+      dot.setAttribute("r", "5.5");
+      dot.setAttribute("fill", "#2f6fed");
+      parent.appendChild(dot);
+    }
+  }
+
+  function drawPlayers(parent, p) {
+    visiblePlayers(p).forEach((pl) => {
+      const on = state.selected && state.selected.kind === "player" && state.selected.id === pl.id;
+      if (pl.side === "def") {
+        const arm = 11;
+        const a = ns("path");
+        a.setAttribute("d", "M" + (pl.x - arm) + " " + (pl.y - arm) + " L" + (pl.x + arm) + " " + (pl.y + arm) +
+          " M" + (pl.x + arm) + " " + (pl.y - arm) + " L" + (pl.x - arm) + " " + (pl.y + arm));
+        a.setAttribute("fill", "none");
+        a.setAttribute("stroke", on ? "#cda425" : "#16355c");
+        a.setAttribute("stroke-width", on ? "4" : "3");
+        a.setAttribute("stroke-linecap", "round");
+        parent.appendChild(a);
+        return;
+      }
+      const circle = ns("circle");
+      circle.setAttribute("cx", pl.x);
+      circle.setAttribute("cy", pl.y);
+      circle.setAttribute("r", "15");
+      circle.setAttribute("fill", "#fff");
+      circle.setAttribute("stroke", on ? "#cda425" : "#0b1f3a");
+      circle.setAttribute("stroke-width", on ? "3.5" : "2");
+      parent.appendChild(circle);
+      const text = ns("text");
+      text.setAttribute("x", pl.x);
+      text.setAttribute("y", pl.y + 4);
+      text.setAttribute("text-anchor", "middle");
+      text.setAttribute("fill", "#0b1f3a");
+      text.setAttribute("font-size", "13");
+      text.setAttribute("font-weight", "800");
+      text.setAttribute("font-family", "Segoe UI, system-ui, sans-serif");
+      text.textContent = pl.label || "";
+      parent.appendChild(text);
+      if (p.ball === pl.id) {
+        const ball = ns("circle");
+        ball.setAttribute("cx", pl.x + 11);
+        ball.setAttribute("cy", pl.y + 10);
+        ball.setAttribute("r", "5.5");
+        ball.setAttribute("fill", "#e07a1f");
+        ball.setAttribute("stroke", "#8a3d00");
+        ball.setAttribute("stroke-width", "1");
+        parent.appendChild(ball);
+      }
+    });
+  }
+
+  function renderCourt() {
+    const svg = $("court");
+    const world = $("world");
+    if (!svg || !world) return;
+    svg.setAttribute("viewBox", "0 0 " + G.VB_W + " " + G.VB_H);
+    world.innerHTML = "";
+    state.samples = {};
+    drawCourt(world);
+    const p = play();
+    if (!p) return;
+    (p.lines || []).forEach((ln) => drawAction(world, p, ln, false));
+    if (state.drawing && state.drawing.from) {
+      const who = playerById(p, state.drawing.from);
+      if (who) {
+        const path = [{ x: who.x, y: who.y }].concat(state.drawing.points);
+        if (state.drawing.pointer) path.push(state.drawing.pointer);
+        if (path.length > 1) {
+          drawAction(world, p, { type: state.drawing.type, _path: path, step: 0 }, true);
+        }
+      }
+    }
+    drawPlayers(world, p);
+    (p.lines || []).forEach((ln) => drawBadge(world, p, ln));
+    if (state.tool === "select" && state.selected && state.selected.kind === "line") {
+      const ln = lineById(p, state.selected.id);
+      if (ln) drawHandles(world, p, ln);
+    }
+  }
+
+  function visiblePlays() {
+    const q = state.query.trim().toLowerCase();
+    let list = state.book.plays.filter((p) => {
+      if (state.favOnly && !p.favorite) return false;
+      if (state.kind !== "all" && p.type !== state.kind) return false;
+      if (!q) return true;
+      return (p.name + " " + p.num + " " + p.note).toLowerCase().indexOf(q) !== -1;
+    });
+    if (state.sort === "name") {
+      list = list.slice().sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    }
+    return list;
+  }
+
+  function renderList() {
+    const host = $("playList");
+    host.innerHTML = "";
+    const list = visiblePlays();
+    $("playCount").textContent = String(state.book.plays.length);
+    list.forEach((p) => {
+      const item = document.createElement("div");
+      item.className = "play-item" + (p.id === state.playId ? " active" : "");
+      item.dataset.id = p.id;
+      const grip = document.createElement("span");
+      grip.className = "drag-side";
+      grip.innerHTML = '<i class="grip"></i>';
+      grip.addEventListener("pointerdown", (e) => trackListDrag(e, p.id));
+      const n = document.createElement("span");
+      n.className = "n " + (p.type || "set");
+      n.textContent = p.num || "";
+      const meta = document.createElement("span");
+      meta.className = "meta";
+      const kind = document.createElement("b");
+      kind.textContent = typeLabel(p.type);
+      meta.appendChild(kind);
+      meta.appendChild(document.createTextNode(p.name || ""));
+      const fav = document.createElement("button");
+      fav.type = "button";
+      fav.className = "fav-btn" + (p.favorite ? " on" : "");
+      fav.textContent = p.favorite ? "★" : "☆";
+      fav.addEventListener("click", (e) => {
+        e.stopPropagation();
+        snapshot();
+        p.favorite = !p.favorite;
+        dirty();
+        render();
+      });
+      item.appendChild(grip);
+      item.appendChild(n);
+      item.appendChild(meta);
+      item.appendChild(fav);
+      item.addEventListener("click", () => {
+        if (state.skipOpen) return;
+        openPlay(p.id);
+      });
+      host.appendChild(item);
+    });
+    if (!list.length) {
+      const empty = document.createElement("p");
+      empty.className = "set-empty";
+      empty.textContent = "No plays in this filter.";
+      host.appendChild(empty);
+    }
+  }
+
+  function renderSet() {
+    const set = currentSet();
+    const sel = $("setSelect");
+    sel.innerHTML = "";
+    state.book.sets.forEach((s) => {
+      const opt = document.createElement("option");
+      opt.value = s.id;
+      opt.textContent = s.name || "List";
+      if (s.id === set.id) opt.selected = true;
+      sel.appendChild(opt);
+    });
+    if (document.activeElement !== $("setName")) $("setName").value = set.name || "";
+    const host = $("setList");
+    host.innerHTML = "";
+    const ids = set.playIds || [];
+    if (!ids.length) {
+      const empty = document.createElement("p");
+      empty.className = "set-empty";
+      empty.textContent = "Empty. Open a play and choose Add, or drop one here.";
+      host.appendChild(empty);
+    }
+    ids.forEach((id, index) => {
+      const p = state.book.plays.find((x) => x.id === id);
+      if (!p) return;
+      const row = document.createElement("div");
+      row.className = "set-item" + (p.id === state.playId ? " active" : "");
+      const label = document.createElement("button");
+      label.type = "button";
+      label.className = "set-open";
+      label.textContent = (index + 1) + ".  " + (p.name || "Play");
+      label.addEventListener("click", () => openPlay(p.id));
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "rm";
+      rm.textContent = "×";
+      rm.addEventListener("click", () => {
+        snapshot();
+        set.playIds = set.playIds.filter((x) => x !== id);
+        dirty();
+        render();
+      });
+      row.appendChild(label);
+      row.appendChild(rm);
+      host.appendChild(row);
+    });
+    const pos = ids.indexOf(state.playId);
+    $("setPos").textContent = ids.length ? ((pos >= 0 ? pos + 1 : "–") + " / " + ids.length) : "Empty";
+  }
+
+  function setField(id, value) {
+    const el = $(id);
+    if (!el || document.activeElement === el) return;
+    if (el.value !== value) el.value = value;
+  }
+
+  function renderMeta() {
+    const p = play();
+    if (!p) return;
+    setField("numInput", p.num || "");
+    setField("nameInput", p.name || "");
+    setField("notes", p.note || "");
+    const type = $("typeSelect");
+    if (type && document.activeElement !== type) type.value = p.type || "set";
+    $("printNum").textContent = p.num || "";
+    $("printTitle").textContent = p.name || "";
+    $("printTitle2").textContent = p.name || "";
+    const badge = typeLabel(p.type);
+    $("printType").textContent = badge;
+    $("printType2").textContent = badge;
+    $("printType").className = "badge " + (p.type || "set");
+    $("printType2").className = "badge " + (p.type || "set");
+    const note = $("printNote");
+    note.textContent = p.note || "";
+    note.hidden = !p.note;
+    document.querySelectorAll("[data-tool]").forEach((btn) => {
+      btn.classList.toggle("on", btn.getAttribute("data-tool") === state.tool);
+    });
+    const hint = $("hint");
+    const hints = {
+      select: "Drag a player. Click a line, then drag a blue dot. The hollow dot adds a bend.",
+      cut: "Click a player, click the path, then Enter.",
+      pass: "Click the passer, click the catch, then Enter.",
+      dribble: "Click the ball handler, click the path, then Enter.",
+      screen: "Click the screener, then click where the screen is set.",
+      shot: "Click the shooter, then click where the shot goes.",
+      ball: "Click the player who has the ball.",
+    };
+    hint.textContent = state.drawing
+      ? "Click to add a bend. Enter or right-click finishes. Esc cancels."
+      : (hints[state.tool] || "");
+  }
+
+  function render() {
+    if (!state.book || !state.book.plays.length) return;
+    if (!play()) state.playId = state.book.plays[0].id;
+    renderList();
+    renderSet();
+    renderMeta();
+    renderCourt();
+  }
+
+  function openPlay(id) {
+    state.playId = id;
+    state.selected = null;
+    state.drawing = null;
+    try { sessionStorage.setItem(PLAY_KEY, id); } catch (e) {}
+    render();
+  }
+
+  function renumber(p) {
+    (p.lines || []).forEach((ln, i) => { ln.step = i + 1; });
+  }
+
+  function finishDraw() {
+    const d = state.drawing;
+    const p = play();
+    if (!d || !d.from || !d.points.length || !p) return;
+    snapshot();
+    p.lines.push({
+      id: uid("ln"),
+      type: d.type,
+      from: d.from,
+      points: d.points.map((pt) => ({ x: pt.x, y: pt.y })),
+      step: p.lines.length + 1,
+    });
+    if (d.type === "dribble" || d.type === "shot" || d.type === "pass") p.ball = d.from;
+    renumber(p);
+    state.selected = { kind: "line", id: p.lines[p.lines.length - 1].id };
+    state.drawing = null;
+    dirty();
+    render();
+  }
+
+  function cancelDraw() {
+    state.drawing = null;
+    render();
+  }
+
+  function onPointerDown(e) {
+    if (e.button === 2) return;
+    const raw = svgPoint(e);
+    const p = play();
+    if (!p) return;
+    $("court").setPointerCapture(e.pointerId);
+
+    if (state.tool === "select") {
+      const handle = hitHandle(raw);
+      if (handle) {
+        state.drag = { kind: "handle", id: handle.id, index: handle.index, mid: handle.mid, moved: false };
+        state.selected = { kind: "line", id: handle.id };
+        return;
+      }
+      const pl = hitPlayer(raw);
+      if (pl) {
+        state.selected = { kind: "player", id: pl.id };
+        state.drag = { kind: "player", id: pl.id, dx: pl.x - raw.x, dy: pl.y - raw.y, moved: false };
+        render();
+        return;
+      }
+      const ln = hitLine(raw);
+      state.selected = ln ? { kind: "line", id: ln.id } : null;
+      render();
+      return;
+    }
+
+    if (state.tool === "ball") {
+      const pl = hitPlayer(raw);
+      if (pl && pl.side === "off") {
+        snapshot();
+        p.ball = pl.id;
+        state.tool = "select";
+        state.selected = { kind: "player", id: pl.id };
+        dirty();
+        render();
+      }
+      return;
+    }
+
+    const pl = hitPlayer(raw);
+    if (!state.drawing) {
+      if (!pl || pl.side !== "off") {
+        toast("Click an offensive player");
+        return;
+      }
+      state.drawing = { type: state.tool, from: pl.id, points: [], pointer: null };
+      state.selected = { kind: "player", id: pl.id };
+      render();
+      return;
+    }
+
+    if (pl && pl.side === "off" && !state.drawing.points.length && pl.id !== state.drawing.from) {
+      state.drawing.from = pl.id;
+      render();
+      return;
+    }
+    const point = snap(raw);
+    const who = playerById(p, state.drawing.from);
+    if (who && !state.drawing.points.length && Math.hypot(point.x - who.x, point.y - who.y) < 18) return;
+    const last = state.drawing.points[state.drawing.points.length - 1];
+    if (last && Math.hypot(point.x - last.x, point.y - last.y) < 8) {
+      finishDraw();
+      return;
+    }
+    state.drawing.points.push(point);
+    if (state.drawing.type === "screen" || state.drawing.type === "shot") finishDraw();
+    else render();
+  }
+
+  function onPointerMove(e) {
+    const raw = svgPoint(e);
+    if (state.drag) {
+      const p = play();
+      if (state.drag.kind === "player") {
+        const pl = playerById(p, state.drag.id);
+        if (!pl) return;
+        if (!state.drag.moved) {
+          snapshot();
+          state.drag.moved = true;
+        }
+        const next = snap({ x: raw.x + state.drag.dx, y: raw.y + state.drag.dy });
+        pl.x = next.x;
+        pl.y = next.y;
+        renderCourt();
+      } else if (state.drag.kind === "handle") {
+        const ln = lineById(p, state.drag.id);
+        if (!ln) return;
+        if (!state.drag.moved) {
+          snapshot();
+          state.drag.moved = true;
+          if (state.drag.mid) {
+            ln.points.splice(state.drag.index, 0, { x: raw.x, y: raw.y });
+            state.drag.mid = false;
+          }
+        }
+        const next = snap(raw);
+        if (ln.points[state.drag.index]) {
+          ln.points[state.drag.index].x = next.x;
+          ln.points[state.drag.index].y = next.y;
+        }
+        renderCourt();
+      }
+      return;
+    }
+    if (state.listDrag) {
+      moveListDrag(e);
+      return;
+    }
+    if (state.drawing && state.drawing.from) {
+      state.drawing.pointer = snap(raw);
+      renderCourt();
+    }
+  }
+
+  function trackListDrag(e, id) {
+    if (state.sort !== "manual") {
+      toast("Switch sort to drag order");
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    const row = e.currentTarget.parentElement;
+    state.listDrag = { id: id, row: row, moved: false, overSet: false, x: e.clientX, y: e.clientY };
+    row.classList.add("dragging");
+    function move(ev) {
+      const drag = state.listDrag;
+      if (!drag) return;
+      if (!drag.moved && Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 5) return;
+      moveListDrag(ev);
+    }
+    function up() {
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      finishListDrag();
+    }
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+  }
+
+  function onPointerUp() {
+    if (state.drag) {
+      if (state.drag.moved) dirty();
+      state.drag = null;
+      render();
+    }
+  }
+
+  function deleteSelected() {
+    const p = play();
+    if (!p || !state.selected) return;
+    snapshot();
+    if (state.selected.kind === "player") {
+      const id = state.selected.id;
+      p.players = p.players.filter((pl) => pl.id !== id);
+      p.lines = p.lines.filter((ln) => ln.from !== id);
+      if (p.ball === id) {
+        const next = p.players.find((pl) => pl.side === "off");
+        p.ball = next ? next.id : "";
+      }
+    } else if (state.selected.kind === "line") {
+      p.lines = p.lines.filter((ln) => ln.id !== state.selected.id);
+      renumber(p);
+    }
+    state.selected = null;
+    dirty();
+    render();
+  }
+
+  function flipPlay() {
+    const p = play();
+    if (!p) return;
+    snapshot();
+    const left = G.PAD;
+    const right = G.PAD + G.COURT_W;
+    const mirror = (x) => left + right - x;
+    p.players.forEach((pl) => { pl.x = mirror(pl.x); });
+    p.lines.forEach((ln) => ln.points.forEach((pt) => { pt.x = mirror(pt.x); }));
+    dirty();
+    render();
+  }
+
+  function uniqueName(base) {
+    const names = new Set(state.book.plays.map((p) => p.name));
+    if (!names.has(base)) return base;
+    let i = 2;
+    while (names.has(base + " " + i)) i += 1;
+    return base + " " + i;
+  }
+
+  function newPlay() {
+    const shellId = $("shellSelect").value;
+    const shell = G.SHELLS.find((s) => s.id === shellId) || G.SHELLS[0];
+    snapshot();
+    const p = {
+      id: uid("play"),
+      num: String(state.book.plays.length + 1),
+      name: uniqueName(shell.name),
+      type: shell.type,
+      favorite: false,
+      ball: "1",
+      players: G.shellPlayers(shell.id),
+      lines: [],
+      note: "",
+    };
+    state.book.plays.push(p);
+    state.playId = p.id;
+    state.selected = null;
+    state.kind = "all";
+    state.query = "";
+    $("playSearch").value = "";
+    dirty();
+    render();
+    $("nameInput").focus();
+    $("nameInput").select();
+  }
+
+  function duplicatePlay() {
+    const p = play();
+    if (!p) return;
+    snapshot();
+    const copy = clone(p);
+    copy.id = uid("play");
+    copy.name = uniqueName(p.name);
+    copy.num = String(state.book.plays.length + 1);
+    copy.favorite = false;
+    const index = state.book.plays.findIndex((x) => x.id === p.id);
+    state.book.plays.splice(index + 1, 0, copy);
+    state.playId = copy.id;
+    dirty();
+    render();
+  }
+
+  function deletePlay() {
+    if (state.book.plays.length < 2) {
+      toast("Keep at least one play");
+      return;
+    }
+    const p = play();
+    if (!window.confirm('Delete "' + (p.name || "this play") + '"?')) return;
+    snapshot();
+    const index = state.book.plays.findIndex((x) => x.id === p.id);
+    state.book.plays.splice(index, 1);
+    state.book.sets.forEach((s) => {
+      s.playIds = s.playIds.filter((id) => id !== p.id);
+    });
+    const next = state.book.plays[Math.max(0, index - 1)];
+    state.playId = next.id;
+    dirty();
+    render();
+  }
+
+  function addPlayer(side) {
+    const p = play();
+    if (!p) return;
+    snapshot();
+    if (side === "off") {
+      const nums = p.players.filter((pl) => pl.side === "off").map((pl) => parseInt(pl.label, 10) || 0);
+      const n = (nums.length ? Math.max.apply(null, nums) : 0) + 1;
+      const at = G.spot(25, 34);
+      p.players.push({ id: uid("p"), label: String(n), side: "off", x: at.x, y: at.y });
+    } else {
+      const at = G.spot(25, 26);
+      p.players.push({ id: uid("d"), label: "X", side: "def", x: at.x, y: at.y });
+    }
+    state.selected = { kind: "player", id: p.players[p.players.length - 1].id };
+    dirty();
+    render();
+  }
+
+  function addToSet(playId) {
+    const set = currentSet();
+    const id = playId || (play() && play().id);
+    if (!set || !id) return;
+    if (set.playIds.indexOf(id) !== -1) {
+      toast("Already in this list");
+      return;
+    }
+    snapshot();
+    set.playIds.push(id);
+    dirty();
+    render();
+  }
+
+  function stepSet(dir) {
+    const set = currentSet();
+    const ids = (set && set.playIds) || [];
+    if (!ids.length) return;
+    let index = ids.indexOf(state.playId);
+    if (index < 0) index = dir > 0 ? -1 : 0;
+    const next = ids[(index + dir + ids.length) % ids.length];
+    openPlay(next);
+  }
+
+  function moveListDrag(e) {
+    const drag = state.listDrag;
+    if (!drag) return;
+    drag.moved = true;
+    const host = $("playList");
+    const setHost = $("setList");
+    const rows = Array.from(host.querySelectorAll(".play-item"));
+    rows.forEach((row) => row.classList.remove("drop-before", "drop-after"));
+    setHost.classList.remove("drop-ready");
+    const setBox = setHost.getBoundingClientRect();
+    if (e.clientY >= setBox.top && e.clientY <= setBox.bottom && e.clientX >= setBox.left && e.clientX <= setBox.right) {
+      setHost.classList.add("drop-ready");
+      drag.overSet = true;
+      drag.beforeId = null;
+      return;
+    }
+    drag.overSet = false;
+    let beforeId = null;
+    let after = true;
+    rows.forEach((row) => {
+      const box = row.getBoundingClientRect();
+      const mid = box.top + box.height / 2;
+      if (e.clientY < mid && beforeId == null) beforeId = row.dataset.id;
+    });
+    if (beforeId == null && rows.length) after = true;
+    drag.beforeId = beforeId;
+    drag.after = after;
+    const mark = beforeId ? host.querySelector('.play-item[data-id="' + beforeId + '"]') : rows[rows.length - 1];
+    if (mark && mark.dataset.id !== drag.id) mark.classList.add(beforeId ? "drop-before" : "drop-after");
+  }
+
+  function finishListDrag() {
+    const drag = state.listDrag;
+    state.listDrag = null;
+    if (!drag) return;
+    drag.row.classList.remove("dragging");
+    $("setList").classList.remove("drop-ready");
+    document.querySelectorAll(".drop-before, .drop-after").forEach((el) => {
+      el.classList.remove("drop-before", "drop-after");
+    });
+    if (!drag.moved) return;
+    state.skipOpen = true;
+    setTimeout(() => { state.skipOpen = false; }, 0);
+    if (drag.overSet) {
+      addToSet(drag.id);
+      return;
+    }
+    const plays = state.book.plays;
+    const from = plays.findIndex((p) => p.id === drag.id);
+    if (from < 0) return;
+    if (drag.beforeId === drag.id) return;
+    snapshot();
+    const [item] = plays.splice(from, 1);
+    let to = drag.beforeId ? plays.findIndex((p) => p.id === drag.beforeId) : plays.length;
+    if (to < 0) to = plays.length;
+    plays.splice(to, 0, item);
+    dirty();
+    render();
+  }
+
+  function sheetSvg(p) {
+    const wrap = document.createElement("div");
+    const svg = ns("svg");
+    svg.setAttribute("viewBox", "0 0 " + G.VB_W + " " + G.VB_H);
+    svg.setAttribute("class", "court-svg");
+    const world = ns("g");
+    const prevHide = state.hideDef;
+    const prevSamples = state.samples;
+    state.samples = {};
+    drawCourt(world);
+    (p.lines || []).forEach((ln) => drawAction(world, p, ln, false));
+    const selected = state.selected;
+    state.selected = null;
+    drawPlayers(world, p);
+    (p.lines || []).forEach((ln) => drawBadge(world, p, ln));
+    state.selected = selected;
+    state.hideDef = prevHide;
+    state.samples = prevSamples;
+    svg.appendChild(world);
+    wrap.appendChild(svg);
+    return svg;
+  }
+
+  function printPlays(plays) {
+    const host = $("printBook");
+    host.innerHTML = "";
+    plays.forEach((p) => {
+      const page = document.createElement("section");
+      page.className = "print-page";
+      page.innerHTML =
+        '<header class="sheet-head">' +
+          '<div class="num">' + esc(p.num) + "</div>" +
+          '<div class="titles"><strong>' + esc(p.name) + "</strong>" +
+          '<em>Raiders Basketball</em></div>' +
+          '<span class="badge ' + esc(p.type) + '">' + esc(typeLabel(p.type)) + "</span>" +
+        "</header>" +
+        '<div class="sheet-body print-court"></div>' +
+        (p.note ? '<p class="print-note">' + esc(p.note) + "</p>" : "") +
+        '<footer class="sheet-foot"><div class="titles"><strong>' + esc(p.name) + "</strong>" +
+          "<em>Raiders Basketball</em></div>" +
+          '<span class="badge ' + esc(p.type) + '">' + esc(typeLabel(p.type)) + "</span></footer>";
+      page.querySelector(".print-court").appendChild(sheetSvg(p));
+      host.appendChild(page);
+    });
+    document.body.classList.add("print-book");
+    const done = () => {
+      document.body.classList.remove("print-book");
+      window.removeEventListener("afterprint", done);
+    };
+    window.addEventListener("afterprint", done);
+    window.print();
+  }
+
+  function exportBook() {
+    const blob = new Blob([JSON.stringify(state.book, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "raiders-basketball-playbook.json";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  function importBook(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const book = JSON.parse(String(reader.result || ""));
+        if (!book || !Array.isArray(book.plays) || !book.plays.length) throw new Error("empty");
+        snapshot();
+        state.book = normalize(book);
+        state.playId = state.book.plays[0].id;
+        dirty();
+        render();
+        toast("Playbook imported");
+      } catch (e) {
+        toast("That file isn't a playbook");
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  function resetBook() {
+    if (!window.confirm("Replace this book with Horns, Ball screen, and 2-3 Zone?")) return;
+    snapshot();
+    state.book = normalize(G.starterBook());
+    state.playId = state.book.plays[0].id;
+    dirty();
+    render();
+  }
+
+  function loadUi() {
+    try {
+      const ui = JSON.parse(localStorage.getItem(UI_STORE) || "{}");
+      if (ui.side) document.documentElement.style.setProperty("--side-w", ui.side);
+      if (ui.tool) document.documentElement.style.setProperty("--tool-w", ui.tool);
+      if (typeof ui.snap === "boolean") state.snap = ui.snap;
+      if (typeof ui.hideDef === "boolean") state.hideDef = ui.hideDef;
+    } catch (e) {}
+    $("snapOn").checked = state.snap;
+    $("hideDef").checked = state.hideDef;
+  }
+
+  function saveUi() {
+    const side = getComputedStyle(document.documentElement).getPropertyValue("--side-w").trim();
+    const tool = getComputedStyle(document.documentElement).getPropertyValue("--tool-w").trim();
+    try {
+      localStorage.setItem(UI_STORE, JSON.stringify({
+        side: side, tool: tool, snap: state.snap, hideDef: state.hideDef,
+      }));
+    } catch (e) {}
+  }
+
+  function wireResize(id, cssVar, min, max, deflt, dir) {
+    const el = $(id);
+    el.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const cur = parseInt(getComputedStyle(document.documentElement).getPropertyValue(cssVar), 10) || deflt;
+      el.classList.add("dragging");
+      el.setPointerCapture(e.pointerId);
+      function move(ev) {
+        const dx = (ev.clientX - startX) * dir;
+        const w = Math.max(min, Math.min(max, cur + dx));
+        document.documentElement.style.setProperty(cssVar, w + "px");
+      }
+      function up() {
+        el.classList.remove("dragging");
+        el.removeEventListener("pointermove", move);
+        el.removeEventListener("pointerup", up);
+        saveUi();
+      }
+      el.addEventListener("pointermove", move);
+      el.addEventListener("pointerup", up);
+    });
+    el.addEventListener("dblclick", () => {
+      document.documentElement.style.setProperty(cssVar, deflt + "px");
+      saveUi();
+    });
+  }
+
+  function onKey(e) {
+    const tag = (e.target && e.target.tagName) || "";
+    const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+    if (e.key === "Escape") {
+      if (state.drawing) cancelDraw();
+      else {
+        state.selected = null;
+        render();
+      }
+      return;
+    }
+    if ((e.key === "Enter") && !typing) {
+      e.preventDefault();
+      if (state.drawing && state.drawing.points.length) finishDraw();
+      else if (state.drawing && state.drawing.type === "shot") {
+        const rim = G.courtParts().rim;
+        state.drawing.points.push({ x: rim.x, y: rim.y });
+        finishDraw();
+      }
+      return;
+    }
+    if ((e.key === "Delete" || e.key === "Backspace") && !typing) {
+      e.preventDefault();
+      deleteSelected();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      if (e.shiftKey) redo();
+      else undo();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+      e.preventDefault();
+      redo();
+      return;
+    }
+    if (typing) return;
+    const key = e.key.toLowerCase();
+    const tools = { v: "select", c: "cut", p: "pass", d: "dribble", s: "screen", t: "shot", b: "ball" };
+    if (tools[key]) {
+      state.tool = tools[key];
+      if (key !== "v") state.drawing = null;
+      render();
+    } else if (key === "f") {
+      flipPlay();
+    }
+  }
+
+  function fillShells() {
+    const sel = $("shellSelect");
+    G.SHELLS.forEach((s) => {
+      const opt = document.createElement("option");
+      opt.value = s.id;
+      opt.textContent = s.name;
+      sel.appendChild(opt);
+    });
+  }
+
+  function wire() {
+    fillShells();
+    loadUi();
+    $("court").addEventListener("pointerdown", onPointerDown);
+    $("court").addEventListener("pointermove", onPointerMove);
+    $("court").addEventListener("pointerup", onPointerUp);
+    $("court").addEventListener("pointercancel", onPointerUp);
+    $("court").addEventListener("contextmenu", (e) => {
+      if (!state.drawing) return;
+      e.preventDefault();
+      if (state.drawing.points.length) finishDraw();
+      else cancelDraw();
+    });
+    document.addEventListener("keydown", onKey);
+    document.querySelectorAll("[data-tool]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.tool = btn.getAttribute("data-tool");
+        state.drawing = null;
+        render();
+      });
+    });
+    $("btnEnter").addEventListener("click", () => {
+      if (state.drawing && state.drawing.points.length) finishDraw();
+    });
+    $("btnTouchDone").addEventListener("click", () => {
+      if (state.drawing && state.drawing.points.length) finishDraw();
+    });
+    $("btnTouchCancel").addEventListener("click", cancelDraw);
+    $("btnDelete").addEventListener("click", deleteSelected);
+    $("btnUndo").addEventListener("click", undo);
+    $("btnRedo").addEventListener("click", redo);
+    $("btnFlip").addEventListener("click", flipPlay);
+    $("btnNew").addEventListener("click", newPlay);
+    $("btnDup").addEventListener("click", duplicatePlay);
+    $("btnDelPlay").addEventListener("click", deletePlay);
+    $("btnAddOff").addEventListener("click", () => addPlayer("off"));
+    $("btnAddDef").addEventListener("click", () => addPlayer("def"));
+    $("btnPrint").addEventListener("click", () => window.print());
+    $("btnPrintAll").addEventListener("click", () => printPlays(state.book.plays));
+    $("btnPrintSet").addEventListener("click", () => {
+      const set = currentSet();
+      const plays = (set.playIds || []).map((id) => state.book.plays.find((p) => p.id === id)).filter(Boolean);
+      if (!plays.length) { toast("This list is empty"); return; }
+      printPlays(plays);
+    });
+    $("btnExport").addEventListener("click", exportBook);
+    $("btnImport").addEventListener("click", () => $("fileImport").click());
+    $("fileImport").addEventListener("change", () => {
+      const file = $("fileImport").files && $("fileImport").files[0];
+      $("fileImport").value = "";
+      if (file) importBook(file);
+    });
+    $("btnReset").addEventListener("click", resetBook);
+    $("btnAddToSet").addEventListener("click", () => addToSet());
+    $("btnNewSet").addEventListener("click", () => {
+      snapshot();
+      const set = { id: uid("set"), name: "Practice list", playIds: [] };
+      state.book.sets.push(set);
+      state.book.currentSetId = set.id;
+      dirty();
+      render();
+      $("setName").focus();
+      $("setName").select();
+    });
+    $("btnClearSet").addEventListener("click", () => {
+      const set = currentSet();
+      if (!set || !set.playIds.length) return;
+      snapshot();
+      set.playIds = [];
+      dirty();
+      render();
+    });
+    $("btnSetPrev").addEventListener("click", () => stepSet(-1));
+    $("btnSetNext").addEventListener("click", () => stepSet(1));
+    $("setSelect").addEventListener("change", () => {
+      state.book.currentSetId = $("setSelect").value;
+      dirty();
+      render();
+    });
+    $("setName").addEventListener("input", () => {
+      const set = currentSet();
+      set.name = $("setName").value;
+      dirty();
+      renderSet();
+    });
+    window.addEventListener("beforeprint", () => {
+      if (document.body.classList.contains("print-book")) return;
+      state.selected = null;
+      state.drawing = null;
+      if (state.book) renderCourt();
+    });
+    $("nameInput").addEventListener("input", () => {
+      play().name = $("nameInput").value;
+      dirty();
+      renderList();
+      renderMeta();
+    });
+    $("numInput").addEventListener("input", () => {
+      play().num = $("numInput").value;
+      dirty();
+      renderList();
+      renderMeta();
+    });
+    $("typeSelect").addEventListener("change", () => {
+      snapshot();
+      play().type = $("typeSelect").value;
+      dirty();
+      render();
+    });
+    $("notes").addEventListener("input", () => {
+      play().note = $("notes").value;
+      dirty();
+      $("printNote").textContent = play().note;
+      $("printNote").hidden = !play().note;
+    });
+    $("snapOn").addEventListener("change", () => {
+      state.snap = $("snapOn").checked;
+      saveUi();
+    });
+    $("hideDef").addEventListener("change", () => {
+      state.hideDef = $("hideDef").checked;
+      saveUi();
+      renderCourt();
+    });
+    $("btnFavOnly").addEventListener("click", () => {
+      state.favOnly = !state.favOnly;
+      $("btnFavOnly").classList.toggle("on", state.favOnly);
+      $("btnFavOnly").setAttribute("aria-pressed", state.favOnly ? "true" : "false");
+      renderList();
+    });
+    $("playSearch").addEventListener("input", () => {
+      state.query = $("playSearch").value;
+      renderList();
+    });
+    $("kindFilter").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-kind]");
+      if (!btn) return;
+      state.kind = btn.getAttribute("data-kind");
+      $("kindFilter").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === btn));
+      renderList();
+    });
+    $("playSort").addEventListener("change", () => {
+      state.sort = $("playSort").value;
+      renderList();
+    });
+    wireResize("resizeSidebar", "--side-w", 180, 420, 250, 1);
+    wireResize("resizeTools", "--tool-w", 180, 380, 236, -1);
+    window.addEventListener("beforeunload", () => {
+      if (window.BBallCloud && window.BBallCloud.canPush()) window.BBallCloud.push(state.book);
+    });
+  }
+
+  async function boot() {
+    wire();
+    const local = readLocal();
+    state.book = normalize(clone(local || G.starterBook()));
+    let openId = "";
+    try { openId = sessionStorage.getItem(PLAY_KEY) || ""; } catch (e) {}
+    state.playId = state.book.plays.some((p) => p.id === openId) ? openId : state.book.plays[0].id;
+    setSync(window.BBallCloud && window.BBallCloud.canPush() ? "Cloud save is on" : "Saved on this computer");
+    render();
+    const gen = state.undo.length + ":" + (state.book.exportedAt || 0);
+    let remote = null;
+    try {
+      if (window.BBallCloud) remote = await window.BBallCloud.pull();
+    } catch (e) {}
+    const still = state.undo.length + ":" + (state.book.exportedAt || 0);
+    if (still !== gen) return;
+    if (!remote) return;
+    if ((remote.exportedAt || 0) > (state.book.exportedAt || 0)) {
+      state.book = normalize(remote);
+      state.playId = state.book.plays.some((p) => p.id === openId) ? openId : state.book.plays[0].id;
+      try { localStorage.setItem(STORE, JSON.stringify(state.book)); } catch (e) {}
+      setSync("Opened the cloud book");
+      render();
+    } else if (local && (local.exportedAt || 0) > (remote.exportedAt || 0) && window.BBallCloud && window.BBallCloud.canPush()) {
+      window.BBallCloud.push(state.book);
+    }
+  }
+
+  function start() {
+    const ready = window.BBallCloud ? window.BBallCloud.unlock() : Promise.resolve(true);
+    ready.then(boot);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();

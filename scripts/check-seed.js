@@ -1,0 +1,35 @@
+const fs = require("fs");
+const vm = require("vm");
+const context = { console };
+context.window = context;
+context.globalThis = context;
+vm.createContext(context);
+vm.runInContext(fs.readFileSync("plays.js", "utf8"), context);
+const B = context.BBall;
+const book = B.starterBook();
+if (book.plays.length !== 3) throw new Error("expected 3 starter plays");
+const names = book.plays.map((p) => p.name).join(",");
+if (names !== "Horns,Ball screen,2-3 Zone") throw new Error(names);
+book.plays.forEach((p) => {
+  const off = p.players.filter((pl) => pl.side === "off");
+  const def = p.players.filter((pl) => pl.side === "def");
+  if (off.length !== 5 || def.length !== 5) throw new Error(p.name + " roster");
+  if (off.map((pl) => pl.label).join("") !== "12345") throw new Error(p.name + " labels");
+});
+const horns = book.plays[0];
+if (horns.lines.map((ln) => ln.type).join(",") !== "screen,dribble,cut") throw new Error("horns lines");
+if (horns.lines.map((ln) => ln.step).join(",") !== "1,2,3") throw new Error("steps");
+const parts = B.courtParts();
+const mid = parts.three[Math.floor(parts.three.length / 2)];
+const feet = B.feetOf(mid);
+if (feet.y < 24 || feet.y > 26) throw new Error("three-point crown " + feet.y);
+const end = B.feetOf(parts.three[0]);
+if (Math.abs(end.y) > 0.4) throw new Error("three-point baseline " + end.y);
+if (end.x < 4 || end.x > 10) throw new Error("three-point corner " + end.x);
+parts.three.forEach((pt) => {
+  const f = B.feetOf(pt);
+  if (f.x < -0.2 || f.x > 50.2 || f.y < -0.3 || f.y > 47.2) throw new Error("arc outside " + f.x + "," + f.y);
+});
+const rim = B.feetOf(parts.rim);
+if (Math.abs(rim.x - 25) > 0.01 || Math.abs(rim.y - 5.25) > 0.01) throw new Error("rim");
+console.log("ok", book.plays.length, "plays; three-point crown", feet.y.toFixed(2));

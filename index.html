@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en" data-build="dev">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#0b1f3a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="manifest.json" />
+  <title>Raiders Basketball</title>
+  <style>
+    :root {
+      --navy: #0b1f3a;
+      --gold: #cda425;
+      --bg: #e8edf3;
+      --panel: #f7f8fa;
+      --text: #122033;
+      --muted: #5b6b80;
+      --side-w: 250px;
+      --tool-w: 236px;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; font-family: "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--bg); }
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+    .app { display: grid; grid-template-rows: 52px 1fr; height: 100%; }
+    .top {
+      background: var(--navy); color: #fff; display: flex; align-items: center; gap: 10px;
+      padding: 0 14px; border-bottom: 4px solid var(--gold);
+    }
+    .brand { font-weight: 800; letter-spacing: .08em; font-size: 15px; }
+    .brand span { color: var(--gold); font-weight: 650; letter-spacing: 0; margin-left: 8px; font-size: 13px; }
+    .top .spacer { flex: 1; }
+    .top button, .side-actions button, .set-nav button, .tool-grid button, #btnAddToSet {
+      background: #fff; color: var(--navy); border: 0; border-radius: 4px;
+      padding: 6px 10px; font-size: 12px; font-weight: 650;
+    }
+    .top button.ghost { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.35); }
+    #syncChip {
+      font-size: 11px; color: #d5deea; max-width: 280px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: var(--side-w) 12px minmax(260px, 1fr) 12px var(--tool-w);
+      min-height: 0;
+    }
+    .col-resizer {
+      cursor: col-resize; background: #d5dde7; position: relative; z-index: 2; touch-action: none;
+    }
+    .col-resizer:hover, .col-resizer.dragging { background: var(--navy); }
+    .col-resizer::after { content: ""; position: absolute; inset: 0 -10px; }
+    .sidebar, .tools {
+      background: var(--panel); overflow: auto; padding: 8px 10px; min-height: 0;
+    }
+    .sidebar { border-right: 1px solid #d5dde7; display: flex; flex-direction: column; overflow: hidden; }
+    .tools { border-left: 1px solid #d5dde7; }
+    h2, .field-label { margin: 0 0 4px; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+    .field-label { flex: 1 0 100%; margin-top: 4px; }
+    .playbook-top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .playbook-top h2 { margin: 0; flex: 1; }
+    .play-count {
+      color: #fff; background: var(--navy); border-radius: 999px; padding: 2px 7px;
+      font-size: 12px; font-weight: 800;
+    }
+    .fav-filter { border: 1px solid #c9d3df; background: #fff; border-radius: 4px; padding: 4px 8px; font-size: 11px; font-weight: 700; }
+    .fav-filter.on, .quick-bar button.on, .tool-grid button.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+    .quick-bar { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+    .quick-bar button {
+      border: 1px solid #c9d3df; background: #fff; border-radius: 4px; padding: 3px 7px; font-size: 11px; font-weight: 700;
+    }
+    .row { display: flex; gap: 6px; margin-bottom: 6px; }
+    .row input, .row select, .tools select, .tools input, .tools textarea, #setName, #shellSelect, #playSearch, #playSort {
+      width: 100%; border: 1px solid #c9d3df; border-radius: 4px; padding: 5px 7px; background: #fff;
+    }
+    #shellSelect { margin-bottom: 6px; }
+    .play-list, .set-list { display: flex; flex-direction: column; gap: 2px; min-height: 0; }
+    .play-list { flex: 1; overflow: auto; }
+    .play-item, .set-item {
+      display: flex; gap: 6px; align-items: center; width: 100%;
+      border: 1px solid transparent; background: #fff; border-radius: 4px; min-height: 40px;
+    }
+    .play-item { padding: 0 6px 0 0; cursor: pointer; }
+    .play-item:hover { border-color: #c9d3df; }
+    .play-item.active, .set-item.active { border-color: var(--navy); background: #e8eef6; }
+    .play-item.dragging { box-shadow: 0 8px 22px rgba(11,31,58,.22); }
+    .play-item.drop-before { box-shadow: inset 0 2px 0 var(--navy); }
+    .play-item.drop-after { box-shadow: inset 0 -2px 0 var(--navy); }
+    .drag-side {
+      display: flex; align-items: center; align-self: stretch; width: 28px; justify-content: center;
+      background: #e4ebf2; border-right: 1px solid #d0d8e2; border-radius: 4px 0 0 4px; cursor: grab; touch-action: none;
+    }
+    .grip {
+      width: 12px; height: 12px; display: block;
+      background: linear-gradient(#3d4d61 0 2px, transparent 2px 5px, #3d4d61 5px 7px, transparent 7px 10px, #3d4d61 10px 12px);
+    }
+    .play-item .n { font-weight: 800; width: 22px; font-size: 12px; }
+    .play-item .n.defense { color: #4a6fa5; }
+    .play-item .n.blob, .play-item .n.slob { color: #8a6a10; }
+    .play-item .meta { font-size: 12px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .play-item .meta b { font-size: 11px; color: var(--muted); font-weight: 650; }
+    .play-item .meta b::after { content: " · "; color: #b7c0cc; font-weight: 400; }
+    .fav-btn { border: 0; background: transparent; color: #c5cdd6; font-size: 15px; }
+    .fav-btn.on { color: var(--gold); }
+    .set-panel { display: flex; flex-direction: column; min-height: 0; flex: 1; border-top: 1px solid #d5dde7; margin: 8px -10px 0; padding: 8px 10px 0; }
+    .set-list {
+      flex: 1; overflow: auto; min-height: 90px; background: #eef2f6;
+      border: 1px dashed #b7c2cf; border-radius: 6px; padding: 4px;
+    }
+    .set-list.drop-ready { border-color: var(--navy); background: #e4ebf4; }
+    .set-empty { margin: auto; padding: 8px; text-align: center; font-size: 11px; color: var(--muted); }
+    .set-item { padding: 0 4px 0 0; }
+    .set-open {
+      flex: 1; text-align: left; border: 0; background: transparent; padding: 8px; font-size: 12px; min-width: 0;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .set-item .rm { border: 0; background: transparent; color: #8a96a6; font-size: 16px; }
+    .set-nav { display: flex; gap: 4px; align-items: center; padding: 6px 0; }
+    .set-nav .pos { flex: 1; text-align: center; font-size: 11px; color: var(--muted); }
+    .side-actions { display: flex; flex-wrap: wrap; gap: 4px; padding-bottom: 8px; }
+    .side-actions button { flex: 1; }
+    .side-actions select, .side-actions .wide { flex: 1 0 100%; }
+    .stage { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+    .sheet {
+      flex: 1; margin: 10px 10px 0; background: #fff; border-radius: 6px; min-height: 0;
+      display: flex; flex-direction: column; box-shadow: 0 1px 4px rgba(11,31,58,.08); overflow: hidden;
+    }
+    .sheet-head, .sheet-foot {
+      display: flex; align-items: center; gap: 10px; background: var(--navy); color: #fff;
+      padding: 8px 12px; min-height: 48px;
+    }
+    .sheet-head { border-bottom: 4px solid var(--gold); }
+    .sheet-foot { border-top: 4px solid var(--gold); }
+    .sheet-head .num, .print-page .num { font-weight: 800; font-size: 20px; width: 36px; }
+    .titles { flex: 1; min-width: 0; }
+    .titles strong { display: block; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .titles em { font-style: normal; font-size: 11px; color: #d5deea; }
+    .badge { font-size: 11px; font-weight: 800; letter-spacing: .06em; border-radius: 4px; padding: 3px 6px; background: var(--gold); color: var(--navy); }
+    .badge.defense { background: #d5deea; }
+    .badge.blob, .badge.slob { background: #fff; }
+    .sheet-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    #court { width: 100%; height: 100%; touch-action: none; background: #fff; }
+    .print-note, #printNote {
+      margin: 0; padding: 4px 12px 8px; font-size: 13px; color: var(--text);
+    }
+    .hint { margin: 0; padding: 6px 14px 8px; font-size: 12px; color: var(--muted); }
+    .touch-bar { display: flex; gap: 6px; padding: 0 12px 8px; }
+    .touch-bar button { border: 1px solid #c9d3df; background: #fff; border-radius: 4px; padding: 4px 8px; font-size: 12px; font-weight: 700; }
+    .tool-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 8px; }
+    .tool-grid button { border: 1px solid #c9d3df; text-align: left; }
+    .legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; font-size: 11px; color: var(--muted); }
+    .legend i { display: inline-block; width: 18px; height: 0; border-top-width: 2px; border-top-style: solid; margin-right: 4px; vertical-align: middle; }
+    .legend .cut { border-color: #122033; }
+    .legend .pass { border-color: #c62828; border-top-style: dashed; }
+    .legend .dribble { border-color: #0b1f3a; }
+    .legend .screen { border-color: #1b7a45; border-top-width: 3px; }
+    .legend .shot { border-color: #d35400; border-top-style: dotted; }
+    .check { display: flex; gap: 6px; align-items: center; font-size: 12px; margin-bottom: 6px; }
+    .tools textarea { min-height: 72px; resize: vertical; }
+    .keys { font-size: 11px; color: var(--muted); line-height: 1.45; }
+    body.locked .app { visibility: hidden; }
+    #pinGate {
+      position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: var(--navy);
+    }
+    #pinGate[hidden] { display: none !important; }
+    #pinGate .box { width: min(380px, 92vw); background: #fff; border-top: 4px solid var(--gold); padding: 28px 24px 22px; border-radius: 6px; }
+    #pinGate h1 { margin: 0 0 6px; font-size: 18px; letter-spacing: .06em; text-transform: uppercase; color: var(--navy); }
+    #pinGate p { margin: 0 0 14px; font-size: 13px; color: var(--muted); }
+    #pinGate input { width: 100%; border: 1px solid #c9d3df; border-radius: 4px; padding: 10px 12px; margin-bottom: 10px; }
+    #pinGate button { width: 100%; border: 0; border-radius: 4px; background: var(--navy); color: #fff; padding: 10px 12px; font-weight: 750; }
+    #pinErr { min-height: 18px; margin: 8px 0 0; font-size: 12px; color: #c62828; }
+    #toast {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      background: var(--navy); color: #fff; padding: 8px 12px; border-radius: 4px; font-size: 13px; z-index: 30;
+    }
+    @media (max-width: 860px) {
+      html, body { height: auto; }
+      .app { height: auto; min-height: 100%; grid-template-rows: auto auto; }
+      .top {
+        flex-wrap: wrap; height: auto; min-height: 48px;
+        padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 8px; row-gap: 6px;
+      }
+      .top .spacer { display: none; }
+      #syncChip { flex: 1 0 100%; max-width: none; }
+      .layout { display: flex; flex-direction: column; }
+      .col-resizer { display: none; }
+      .stage { order: 1; min-height: 78vh; }
+      .sheet { min-height: 70vh; margin: 8px 8px 0; }
+      #court { min-height: 58vh; }
+      .tools { order: 2; border-left: 0; border-top: 1px solid #d5dde7; }
+      .sidebar {
+        order: 3; border-right: 0; border-top: 1px solid #d5dde7;
+        overflow: visible; display: block;
+        padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+      }
+      .play-list { max-height: 320px; overflow: auto; }
+      .set-panel { margin-top: 8px; }
+      .set-list { max-height: 200px; }
+      .tool-grid button, .top button, .side-actions button, .set-nav button, .quick-bar button, .fav-filter {
+        min-height: 42px;
+      }
+      .play-item { min-height: 48px; }
+      .keys { display: none; }
+    }
+    #printBook { display: none; }
+    .print-page { background: #fff; }
+    .print-page .court-svg { width: 100%; height: 6.2in; }
+    @media print {
+      @page { size: letter landscape; margin: 0.4in; }
+      .top, .sidebar, .tools, .col-resizer, .hint, .touch-bar, #pinGate, #toast, #syncChip { display: none !important; }
+      body { background: #fff; }
+      .app { display: block; height: auto; }
+      .layout { display: block; }
+      .stage, .sheet { display: block; margin: 0; box-shadow: none; overflow: visible; }
+      #court { height: 6.2in; }
+      body.print-book .app { display: none !important; }
+      body.print-book #printBook { display: block; }
+      .print-page { break-after: page; }
+    }
+  </style>
+</head>
+<body class="locked">
+  <div class="app">
+    <header class="top">
+      <div class="brand">RAIDERS <span>Basketball</span></div>
+      <div class="spacer"></div>
+      <span id="syncChip">Saved on this computer</span>
+      <button type="button" id="btnUndo">Undo</button>
+      <button type="button" id="btnRedo" class="ghost">Redo</button>
+      <button type="button" id="btnPrint">Print page</button>
+      <button type="button" id="btnPrintAll" class="ghost">Print all</button>
+      <button type="button" id="btnSignOut" class="ghost">Sign out</button>
+    </header>
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="playbook-top">
+          <h2>Playbook <span id="playCount" class="play-count">0</span></h2>
+          <button type="button" id="btnFavOnly" class="fav-filter" aria-pressed="false">Favorites</button>
+        </div>
+        <div class="quick-bar" id="kindFilter">
+          <button type="button" data-kind="all" class="on">All</button>
+          <button type="button" data-kind="set">Set</button>
+          <button type="button" data-kind="blob">BLOB</button>
+          <button type="button" data-kind="slob">SLOB</button>
+          <button type="button" data-kind="defense">Def</button>
+        </div>
+        <div class="row"><input id="playSearch" placeholder="Search plays" /></div>
+        <div class="row">
+          <select id="playSort">
+            <option value="manual">Sort: drag order</option>
+            <option value="name">Sort: name</option>
+          </select>
+        </div>
+        <div id="playList" class="play-list"></div>
+        <div class="set-panel">
+          <h2>Practice list</h2>
+          <div class="row">
+            <select id="setSelect"></select>
+            <button type="button" id="btnNewSet" style="width:auto;flex:none">New</button>
+          </div>
+          <input id="setName" placeholder="List name" />
+          <div id="setList" class="set-list"></div>
+          <div class="set-nav">
+            <button type="button" id="btnSetPrev">Prev</button>
+            <span class="pos" id="setPos">Empty</span>
+            <button type="button" id="btnSetNext">Next</button>
+            <button type="button" id="btnPrintSet">Print</button>
+            <button type="button" id="btnClearSet">Clear</button>
+          </div>
+        </div>
+        <div class="side-actions">
+          <div class="field-label">New play from</div>
+          <select id="shellSelect"></select>
+          <button type="button" id="btnNew">New play</button>
+          <button type="button" id="btnDup">Duplicate</button>
+          <button type="button" id="btnFlip">Flip L/R</button>
+          <button type="button" id="btnDelPlay">Delete play</button>
+          <button type="button" id="btnAddToSet">Add to list</button>
+          <button type="button" id="btnExport">Export</button>
+          <button type="button" id="btnImport">Import</button>
+          <button type="button" id="btnReset" class="wide">Reload starter book</button>
+          <input id="fileImport" type="file" accept="application/json,.json" hidden />
+        </div>
+      </aside>
+      <div class="col-resizer" id="resizeSidebar" title="Drag to resize. Double-click to reset."></div>
+      <main class="stage">
+        <section class="sheet">
+          <div class="sheet-head">
+            <div class="num" id="printNum">1</div>
+            <div class="titles">
+              <strong id="printTitle">Horns</strong>
+              <em>Raiders Basketball</em>
+            </div>
+            <span class="badge set" id="printType">SET</span>
+          </div>
+          <div class="sheet-body">
+            <svg id="court" xmlns="http://www.w3.org/2000/svg">
+              <g id="world"></g>
+            </svg>
+            <p id="printNote" hidden></p>
+            <div class="touch-bar">
+              <button type="button" id="btnTouchDone">Enter</button>
+              <button type="button" id="btnTouchCancel">Cancel</button>
+            </div>
+          </div>
+          <div class="sheet-foot">
+            <div class="titles">
+              <strong id="printTitle2">Horns</strong>
+              <em>Raiders Basketball</em>
+            </div>
+            <span class="badge set" id="printType2">SET</span>
+          </div>
+        </section>
+        <p class="hint" id="hint">Drag a player. Click a line, then drag a blue dot.</p>
+      </main>
+      <div class="col-resizer" id="resizeTools" title="Drag to resize. Double-click to reset."></div>
+      <aside class="tools">
+        <h2>Play</h2>
+        <div class="row">
+          <input id="numInput" aria-label="Play number" />
+          <select id="typeSelect" aria-label="Play type">
+            <option value="set">Set</option>
+            <option value="blob">Baseline inbound</option>
+            <option value="slob">Sideline inbound</option>
+            <option value="defense">Defense</option>
+          </select>
+        </div>
+        <input id="nameInput" aria-label="Play name" style="margin-bottom:8px" />
+        <h2>Draw</h2>
+        <div class="legend">
+          <span><i class="cut"></i>Cut</span>
+          <span><i class="pass"></i>Pass</span>
+          <span><i class="dribble"></i>Dribble</span>
+          <span><i class="screen"></i>Screen</span>
+          <span><i class="shot"></i>Shot</span>
+        </div>
+        <div class="tool-grid">
+          <button type="button" data-tool="select">Select (V)</button>
+          <button type="button" data-tool="cut">Cut (C)</button>
+          <button type="button" data-tool="pass">Pass (P)</button>
+          <button type="button" data-tool="dribble">Dribble (D)</button>
+          <button type="button" data-tool="screen">Screen (S)</button>
+          <button type="button" data-tool="shot">Shot (T)</button>
+          <button type="button" data-tool="ball">Ball (B)</button>
+          <button type="button" id="btnEnter">Enter</button>
+          <button type="button" id="btnDelete">Delete</button>
+          <button type="button" id="btnAddOff">+ Offense</button>
+          <button type="button" id="btnAddDef">+ Defense</button>
+        </div>
+        <label class="check"><input type="checkbox" id="snapOn" checked /> Snap to half-feet</label>
+        <label class="check"><input type="checkbox" id="hideDef" /> Hide defense</label>
+        <h2>Coaching note</h2>
+        <textarea id="notes" placeholder="4 screens for 1. 5 dives."></textarea>
+        <p class="keys">
+          Each new line gets the next number. Drag people and the lines stay attached.
+          Click a line with Select, then drag the blue dots. The hollow dot bends the line.
+          Flip L/R mirrors the court. F flip · Delete removes the selection · Ctrl+Z undo.
+        </p>
+      </aside>
+    </div>
+  </div>
+  <div id="pinGate">
+    <form class="box" id="pinForm">
+      <h1>Raiders</h1>
+      <p>Enter your PIN</p>
+      <input id="pinInput" type="password" autocomplete="current-password" placeholder="PIN" />
+      <button type="submit">Open playbook</button>
+      <p id="pinErr"></p>
+    </form>
+  </div>
+  <div id="printBook"></div>
+  <div id="toast" hidden></div>
+  <script src="plays.js?v=dev"></script>
+  <script src="cloud-config.js?v=dev"></script>
+  <script src="cloud.js?v=dev"></script>
+  <script src="app.js?v=dev"></script>
+</body>
+</html>

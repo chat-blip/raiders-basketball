@@ -1,0 +1,346 @@
+{
+  "version": 1,
+  "exportedAt": 0,
+  "currentSetId": "set-install",
+  "plays": [
+    {
+      "id": "play-horns",
+      "num": "1",
+      "name": "Horns",
+      "type": "set",
+      "favorite": true,
+      "ball": "1",
+      "players": [
+        {
+          "id": "1",
+          "label": "1",
+          "side": "off",
+          "x": 296,
+          "y": 326
+        },
+        {
+          "id": "2",
+          "label": "2",
+          "side": "off",
+          "x": 501,
+          "y": 78
+        },
+        {
+          "id": "3",
+          "label": "3",
+          "side": "off",
+          "x": 91,
+          "y": 78
+        },
+        {
+          "id": "4",
+          "label": "4",
+          "side": "off",
+          "x": 236,
+          "y": 236
+        },
+        {
+          "id": "5",
+          "label": "5",
+          "side": "off",
+          "x": 356,
+          "y": 236
+        },
+        {
+          "id": "d1",
+          "label": "X",
+          "side": "def",
+          "x": 296,
+          "y": 290
+        },
+        {
+          "id": "d2",
+          "label": "X",
+          "side": "def",
+          "x": 465.2,
+          "y": 81.6
+        },
+        {
+          "id": "d3",
+          "label": "X",
+          "side": "def",
+          "x": 126.8,
+          "y": 81.6
+        },
+        {
+          "id": "d4",
+          "label": "X",
+          "side": "def",
+          "x": 250.4,
+          "y": 203
+        },
+        {
+          "id": "d5",
+          "label": "X",
+          "side": "def",
+          "x": 341.6,
+          "y": 203
+        }
+      ],
+      "lines": [
+        {
+          "id": "ln-horns-1",
+          "type": "screen",
+          "from": "4",
+          "points": [
+            {
+              "x": 272,
+              "y": 308
+            }
+          ],
+          "step": 1
+        },
+        {
+          "id": "ln-horns-2",
+          "type": "dribble",
+          "from": "1",
+          "points": [
+            {
+              "x": 351,
+              "y": 298
+            },
+            {
+              "x": 421,
+              "y": 226
+            }
+          ],
+          "step": 2
+        },
+        {
+          "id": "ln-horns-3",
+          "type": "cut",
+          "from": "5",
+          "points": [
+            {
+              "x": 316,
+              "y": 126
+            }
+          ],
+          "step": 3
+        }
+      ],
+      "note": "4 screens for 1. 1 comes off to the right. 5 dives."
+    },
+    {
+      "id": "play-screen",
+      "num": "2",
+      "name": "Ball screen",
+      "type": "set",
+      "favorite": true,
+      "ball": "1",
+      "players": [
+        {
+          "id": "1",
+          "label": "1",
+          "side": "off",
+          "x": 441,
+          "y": 246
+        },
+        {
+          "id": "2",
+          "label": "2",
+          "side": "off",
+          "x": 506,
+          "y": 78
+        },
+        {
+          "id": "3",
+          "label": "3",
+          "side": "off",
+          "x": 126,
+          "y": 226
+        },
+        {
+          "id": "4",
+          "label": "4",
+          "side": "off",
+          "x": 226,
+          "y": 346
+        },
+        {
+          "id": "5",
+          "label": "5",
+          "side": "off",
+          "x": 376,
+          "y": 166
+        },
+        {
+          "id": "d1",
+          "label": "X",
+          "side": "def",
+          "x": 415.8,
+          "y": 220.3
+        },
+        {
+          "id": "d2",
+          "label": "X",
+          "side": "def",
+          "x": 470.2,
+          "y": 81.5
+        },
+        {
+          "id": "d3",
+          "label": "X",
+          "side": "def",
+          "x": 154.8,
+          "y": 204.4
+        },
+        {
+          "id": "d4",
+          "label": "X",
+          "side": "def",
+          "x": 235.8,
+          "y": 311.4
+        },
+        {
+          "id": "d5",
+          "label": "X",
+          "side": "def",
+          "x": 348.5,
+          "y": 142.8
+        }
+      ],
+      "lines": [
+        {
+          "id": "ln-screen-1",
+          "type": "screen",
+          "from": "5",
+          "points": [
+            {
+              "x": 408,
+              "y": 232
+            }
+          ],
+          "step": 1
+        },
+        {
+          "id": "ln-screen-2",
+          "type": "dribble",
+          "from": "1",
+          "points": [
+            {
+              "x": 468,
+              "y": 198
+            },
+            {
+              "x": 376,
+              "y": 156
+            }
+          ],
+          "step": 2
+        },
+        {
+          "id": "ln-screen-3",
+          "type": "cut",
+          "from": "5",
+          "points": [
+            {
+              "x": 311,
+              "y": 111
+            }
+          ],
+          "step": 3
+        }
+      ],
+      "note": "5 screens and rolls. 1 turns the corner."
+    },
+    {
+      "id": "play-23",
+      "num": "3",
+      "name": "2-3 Zone",
+      "type": "defense",
+      "favorite": false,
+      "ball": "1",
+      "players": [
+        {
+          "id": "1",
+          "label": "1",
+          "side": "off",
+          "x": 296,
+          "y": 376
+        },
+        {
+          "id": "2",
+          "label": "2",
+          "side": "off",
+          "x": 446,
+          "y": 256
+        },
+        {
+          "id": "3",
+          "label": "3",
+          "side": "off",
+          "x": 146,
+          "y": 256
+        },
+        {
+          "id": "4",
+          "label": "4",
+          "side": "off",
+          "x": 386,
+          "y": 116
+        },
+        {
+          "id": "5",
+          "label": "5",
+          "side": "off",
+          "x": 206,
+          "y": 116
+        },
+        {
+          "id": "d1",
+          "label": "X",
+          "side": "def",
+          "x": 226,
+          "y": 286
+        },
+        {
+          "id": "d2",
+          "label": "X",
+          "side": "def",
+          "x": 366,
+          "y": 286
+        },
+        {
+          "id": "d3",
+          "label": "X",
+          "side": "def",
+          "x": 176,
+          "y": 136
+        },
+        {
+          "id": "d4",
+          "label": "X",
+          "side": "def",
+          "x": 296,
+          "y": 186
+        },
+        {
+          "id": "d5",
+          "label": "X",
+          "side": "def",
+          "x": 416,
+          "y": 136
+        }
+      ],
+      "lines": [],
+      "note": "Two up, three across the bottom. Drag the X's where you want the coverage."
+    }
+  ],
+  "sets": [
+    {
+      "id": "set-install",
+      "name": "Install",
+      "playIds": [
+        "play-horns",
+        "play-screen",
+        "play-23"
+      ]
+    }
+  ]
+}
