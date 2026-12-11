@@ -193,10 +193,33 @@
     return (p.lines || []).find((ln) => ln.id === id) || null;
   }
 
-  function pathOf(p, ln) {
+  function lineTip(ln) {
+    const pts = ln && ln.points;
+    return pts && pts.length ? pts[pts.length - 1] : null;
+  }
+
+  function latestDribble(p, fromId) {
+    const lines = (p && p.lines) || [];
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const ln = lines[i];
+      if (ln.type === "dribble" && ln.from === fromId && lineTip(ln)) return ln;
+    }
+    return null;
+  }
+
+  function pathStart(p, ln) {
+    if (ln.after) {
+      const prev = lineById(p, ln.after);
+      const tip = prev && lineTip(prev);
+      if (tip) return { x: tip.x, y: tip.y };
+    }
     const who = playerById(p, ln.from);
-    const start = who ? { x: who.x, y: who.y } : (ln.points[0] || { x: 0, y: 0 });
-    return [start].concat(ln.points || []);
+    if (who) return { x: who.x, y: who.y };
+    return (ln.points && ln.points[0]) || { x: 0, y: 0 };
+  }
+
+  function pathOf(p, ln) {
+    return [pathStart(p, ln)].concat(ln.points || []);
   }
 
   function densify(pts, step) {
@@ -218,7 +241,12 @@
 
   function wavy(pts) {
     const dense = densify(pts, 5);
-    let dist = 0;
+    const travel = [0];
+    for (let i = 1; i < dense.length; i++) {
+      travel.push(travel[i - 1] + Math.hypot(dense[i].x - dense[i - 1].x, dense[i].y - dense[i - 1].y));
+    }
+    const total = travel[travel.length - 1] || 0;
+    const straighten = 36;
     const out = [];
     for (let i = 0; i < dense.length; i++) {
       const prev = dense[Math.max(0, i - 1)];
@@ -226,9 +254,9 @@
       const dx = next.x - prev.x;
       const dy = next.y - prev.y;
       const len = Math.hypot(dx, dy) || 1;
-      const off = Math.sin((dist / 16) * Math.PI * 2) * 4.4;
+      const fade = Math.max(0, Math.min(1, (total - travel[i]) / straighten));
+      const off = Math.sin((travel[i] / 16) * Math.PI * 2) * 4.4 * fade;
       out.push({ x: dense[i].x + (-dy / len) * off, y: dense[i].y + (dx / len) * off });
-      if (i) dist += Math.hypot(dense[i].x - dense[i - 1].x, dense[i].y - dense[i - 1].y);
     }
     return out;
   }
@@ -421,12 +449,27 @@
     parent.appendChild(net);
   }
 
-  function addArrow(parent, samples, color, size) {
-    if (samples.length < 2) return;
-    const a = samples[samples.length - 2];
-    const b = samples[samples.length - 1];
+  function travelAim(pts, back) {
+    const tip = pts[pts.length - 1];
+    let acc = 0;
+    for (let i = pts.length - 1; i > 0; i--) {
+      acc += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+      if (acc >= back || i === 1) {
+        return { tip: tip, dx: tip.x - pts[i - 1].x, dy: tip.y - pts[i - 1].y };
+      }
+    }
+    return null;
+  }
+
+  function addArrow(parent, samples, color, size, aimPts) {
+    const src = aimPts && aimPts.length >= 2 ? aimPts : samples;
+    if (!src || src.length < 2) return;
+    const aim = aimPts && aimPts.length >= 2 ? travelAim(aimPts, 32) : null;
+    const b = aim ? aim.tip : samples[samples.length - 1];
+    const dx = aim ? aim.dx : b.x - samples[samples.length - 2].x;
+    const dy = aim ? aim.dy : b.y - samples[samples.length - 2].y;
     const head = ns("polygon");
-    head.setAttribute("points", arrowPoints(b, b.x - a.x, b.y - a.y, size || 13));
+    head.setAttribute("points", arrowPoints(b, dx, dy, size || 13));
     head.setAttribute("fill", color);
     parent.appendChild(head);
   }
@@ -480,7 +523,7 @@
       ball.setAttribute("stroke", "#8a3d00");
       ball.setAttribute("stroke-width", "1");
       parent.appendChild(ball);
-    } else addArrow(parent, samples, style.stroke, 13);
+    } else addArrow(parent, samples, style.stroke, 13, ln.type === "dribble" ? logical : null);
 
   }
 
@@ -589,7 +632,7 @@
     if (state.drawing && state.drawing.from) {
       const who = playerById(p, state.drawing.from);
       if (who) {
-        const path = [{ x: who.x, y: who.y }].concat(state.drawing.points);
+        const path = [pathStart(p, state.drawing)].concat(state.drawing.points);
         if (state.drawing.pointer) path.push(state.drawing.pointer);
         if (path.length > 1) {
           drawAction(world, p, { type: state.drawing.type, _path: path, step: 0 }, true);
@@ -751,7 +794,7 @@
     const hints = {
       select: "Drag a player. Click a line, then drag a blue dot. The hollow dot adds a bend.",
       cut: "Click a player, click the path, then Enter.",
-      pass: "Click the passer, click the catch, then Enter.",
+      pass: "Click the passer. The line starts where the dribble ended. Click the catch, then Enter.",
       dribble: "Click the ball handler, click the path, then Enter.",
       screen: "Click the screener, click each bend, then Enter. The last point is the screen.",
       shot: "Click the shooter, then click where the shot goes.",
@@ -788,13 +831,15 @@
     const p = play();
     if (!d || !d.from || !d.points.length || !p) return;
     snapshot();
-    p.lines.push({
+    const line = {
       id: uid("ln"),
       type: d.type,
       from: d.from,
       points: d.points.map((pt) => ({ x: pt.x, y: pt.y })),
       step: p.lines.length + 1,
-    });
+    };
+    if (d.after) line.after = d.after;
+    p.lines.push(line);
     if (d.type === "dribble" || d.type === "shot" || d.type === "pass") p.ball = d.from;
     renumber(p);
     state.selected = { kind: "line", id: p.lines[p.lines.length - 1].id };
@@ -854,7 +899,11 @@
         toast("Click an offensive player");
         return;
       }
-      state.drawing = { type: state.tool, from: pl.id, points: [], pointer: null };
+      state.drawing = { type: state.tool, from: pl.id, points: [], pointer: null, after: null };
+      if (state.tool === "pass") {
+        const prev = latestDribble(p, pl.id);
+        if (prev) state.drawing.after = prev.id;
+      }
       state.selected = { kind: "player", id: pl.id };
       render();
       return;
@@ -862,6 +911,11 @@
 
     if (pl && pl.side === "off" && !state.drawing.points.length && pl.id !== state.drawing.from) {
       state.drawing.from = pl.id;
+      state.drawing.after = null;
+      if (state.drawing.type === "pass") {
+        const prev = latestDribble(p, pl.id);
+        if (prev) state.drawing.after = prev.id;
+      }
       render();
       return;
     }
